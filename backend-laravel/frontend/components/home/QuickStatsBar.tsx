@@ -1,20 +1,48 @@
-"use client";
-
-// Baris statistik cepat yang menampilkan data ringkasan jaringan transportasi
+// Baris statistik cepat yang menampilkan data ringkasan jaringan transportasi dari database
 import { Route, MapPin, Bus, GitBranch } from "lucide-react";
 
-export default function QuickStatsBar() {
-  // Data statistik: jumlah rute, stasiun, kendaraan, dan jalur transit
-  const stats = [
-    { label: "Routes Active",  value: "12+", icon: Route,     accentColor: "var(--accent-cyber-lime)" },
-    { label: "Stations & Hubs", value: "38", icon: MapPin,    accentColor: "var(--accent-cyber-cyan)" },
-    { label: "Live Vehicles",  value: "24",  icon: Bus,        accentColor: "#f59e0b" },
-    { label: "Transit Lines",  value: "8",   icon: GitBranch,  accentColor: "#a78bfa" },
+export interface TransitStats {
+  activeRoutes: number;
+  stationsCount: number;
+  liveVehicles: number;
+  transitLines: number;
+}
+
+interface QuickStatsBarProps {
+  stats?: TransitStats;
+}
+
+export default function QuickStatsBar({ stats }: QuickStatsBarProps) {
+  const items = [
+    {
+      label: "Routes Active",
+      value: stats ? `${stats.activeRoutes}` : "3",
+      icon: Route,
+      accentColor: "var(--accent-cyber-lime)",
+    },
+    {
+      label: "Stations & Hubs",
+      value: stats ? `${stats.stationsCount}` : "7",
+      icon: MapPin,
+      accentColor: "var(--accent-cyber-cyan)",
+    },
+    {
+      label: "Live Vehicles",
+      value: stats ? `${stats.liveVehicles}` : "3",
+      icon: Bus,
+      accentColor: "#f59e0b",
+    },
+    {
+      label: "Transit Lines",
+      value: stats ? `${stats.transitLines}` : "5",
+      icon: GitBranch,
+      accentColor: "#a78bfa",
+    },
   ];
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full mb-2.5 sm:mb-3">
-      {stats.map((item, idx) => {
+      {items.map((item, idx) => {
         const Icon = item.icon;
         return (
           <div

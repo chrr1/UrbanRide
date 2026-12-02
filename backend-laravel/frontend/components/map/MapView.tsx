@@ -38,6 +38,7 @@ export default function MapView({
   const hasSavedInitialViewRef = useRef<boolean>(false);
 
   const [isMapMoved, setIsMapMoved] = useState<boolean>(false);
+  const [activeFilter, setActiveFilter] = useState<"all" | "bus" | "train">("all");
 
   // Inisialisasi peta Leaflet dan canvas utama
   useEffect(() => {
@@ -194,8 +195,13 @@ export default function MapView({
       layerGroup.addLayer(marker);
     });
 
-    // Menggambar garis jalur rute perjalanan terpilih
-    if (selectedRoute && selectedRoute.polylineCoordinates.length > 0) {
+    const matchesFilter =
+      activeFilter === "all" ||
+      !selectedRoute ||
+      selectedRoute.vehicle.type === activeFilter;
+
+    // Menggambar garis jalur rute perjalanan terpilih (sesuai filter moda aktif)
+    if (matchesFilter && selectedRoute && selectedRoute.polylineCoordinates.length > 0) {
       const stops = selectedRoute.stops;
 
       // Fungsi menggambar garis latar dan garis utama rute
@@ -275,9 +281,9 @@ export default function MapView({
       });
     }
 
-    // Menampilkan marker posisi armada kendaraan secara realtime
+    // Menampilkan marker posisi armada kendaraan secara realtime (sesuai filter moda aktif)
     const veh = activeVehicle || selectedRoute?.vehicle;
-    if (veh) {
+    if (veh && (activeFilter === "all" || veh.type === activeFilter)) {
       const statusBg = veh.status === "delayed" ? "#f59e0b" : "#10b981";
 
       const vehicleHtml = `
@@ -315,21 +321,38 @@ export default function MapView({
       layerGroup.addLayer(vehMarker);
     }
 
-    // Mengatur sudut pandang kamera peta agar seluruh rute terlihat penuh
-    if (bounds.length > 0) {
-      map.fitBounds(L.latLngBounds(bounds), { padding: [80, 80], maxZoom: 15 });
-    }
-
-    // Simpan posisi awal & tingkat zoom pertama kali peta selesai menyesuaikan bounds
+    // Mengatur sudut pandang kamera peta:
+    // - Saat pertama kali dibuka, tampilkan seluruh titik kota dan simpan sebagai posisi awal (Recenter)
+    // - Saat rute/asal/tujuan berubah, fokuskan kamera ke area rute & asal-tujuan terpilih
     if (!hasSavedInitialViewRef.current) {
+      if (bounds.length > 0) {
+        map.fitBounds(L.latLngBounds(bounds), { padding: [80, 80], maxZoom: 15 });
+      }
       initialViewRef.current = {
         center: map.getCenter(),
         zoom: map.getZoom(),
       };
       hasSavedInitialViewRef.current = true;
       setIsMapMoved(false);
+    } else {
+      const focusBounds: [number, number][] = [];
+      if (originLocation) {
+        focusBounds.push([originLocation.latitude, originLocation.longitude]);
+      }
+      if (destinationLocation) {
+        focusBounds.push([destinationLocation.latitude, destinationLocation.longitude]);
+      }
+      if (matchesFilter && selectedRoute && selectedRoute.polylineCoordinates.length > 0) {
+        selectedRoute.polylineCoordinates.forEach((pt) => focusBounds.push(pt));
+      }
+
+      if (focusBounds.length >= 2) {
+        map.fitBounds(L.latLngBounds(focusBounds), { padding: [90, 90], maxZoom: 15, animate: true });
+      } else if (destinationLocation) {
+        map.flyTo([destinationLocation.latitude, destinationLocation.longitude], 14, { animate: true, duration: 0.6 });
+      }
     }
-  }, [selectedRoute, activeVehicle, locations, originLocation, destinationLocation, activeJourneyMode, activeStopIndex, onSelectStation]);
+  }, [selectedRoute, activeVehicle, locations, originLocation, destinationLocation, activeJourneyMode, activeStopIndex, onSelectStation, activeFilter]);
 
   // Mengembalikan peta ke posisi awal dan tingkat zoom sebelumnya
   const handleRecenter = () => {
@@ -347,8 +370,6 @@ export default function MapView({
     });
     setIsMapMoved(false);
   };
-
-  const [activeFilter, setActiveFilter] = useState<"all" | "bus" | "train">("all");
 
   return (
     <div className="relative w-full h-full min-h-[500px]">

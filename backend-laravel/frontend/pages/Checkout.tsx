@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
-import { Link, router } from "@inertiajs/react";
+import { Link, router, usePage } from "@inertiajs/react";
 import {
   ArrowLeft,
   ShieldCheck,
@@ -34,17 +34,24 @@ import TicketView from "@/components/ticket/TicketView";
 
 // Komponen halaman checkout pemesanan tiket dan transaksi pembayaran
 function CheckoutContent() {
+  const pageProps = usePage<{ routeId?: string; routes?: RouteOption[] }>().props;
+  const availableRoutes =
+    pageProps.routes && pageProps.routes.length > 0
+      ? pageProps.routes
+      : MOCK_ROUTES;
+
   const routeId =
-    typeof window !== "undefined"
+    pageProps.routeId ||
+    (typeof window !== "undefined"
       ? new URLSearchParams(window.location.search).get("routeId") || ""
-      : "";
+      : "");
 
   const { isLoggedIn, user } = useAuth();
   const { buyTicket, walletBalance } = useTicket();
 
   // Find selected route
   const [selectedRoute, setSelectedRoute] = useState<RouteOption>(
-    MOCK_ROUTES.find((r) => r.id === routeId) || MOCK_ROUTES[0]
+    availableRoutes.find((r) => r.id === routeId) || availableRoutes[0]
   );
 
   const [passengerCount, setPassengerCount] = useState<number>(1);
@@ -57,10 +64,10 @@ function CheckoutContent() {
 
   useEffect(() => {
     if (routeId) {
-      const found = MOCK_ROUTES.find((r) => r.id === routeId);
+      const found = availableRoutes.find((r) => r.id === routeId);
       if (found) setSelectedRoute(found);
     }
-  }, [routeId]);
+  }, [routeId, availableRoutes]);
 
   // Auth gate check
   if (!isLoggedIn) {

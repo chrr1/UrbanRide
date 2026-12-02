@@ -6,6 +6,7 @@ import { LocationItem, LOCATIONS } from "@/data/mockData";
 
 interface SearchPanelProps {
   onSearch: (from: LocationItem, to: LocationItem, preference: string) => void;
+  locations?: LocationItem[];
   selectedFrom?: LocationItem | null;
   selectedTo?: LocationItem | null;
   isLoading?: boolean;
@@ -14,20 +15,23 @@ interface SearchPanelProps {
 // Komponen panel formulir pencarian rute perjalanan
 export default function SearchPanel({
   onSearch,
+  locations = LOCATIONS,
   selectedFrom,
   selectedTo,
   isLoading = false,
 }: SearchPanelProps) {
+  const availableLocations = locations.length > 0 ? locations : LOCATIONS;
+
   const [fromLocation, setFromLocation] = useState<LocationItem>(
-    selectedFrom || LOCATIONS[0]
+    selectedFrom || availableLocations[0]
   );
   const [fromSearchInput, setFromSearchInput] = useState(
-    selectedFrom?.name || LOCATIONS[0].name
+    selectedFrom?.name || availableLocations[0].name
   );
   const [showFromDropdown, setShowFromDropdown] = useState(false);
 
   const [toLocation, setToLocation] = useState<LocationItem | null>(
-    selectedTo || LOCATIONS[2]
+    selectedTo || availableLocations[2] || availableLocations[0]
   );
   const [toSearchInput, setToSearchInput] = useState(toLocation?.name || "");
   const [showToDropdown, setShowToDropdown] = useState(false);
@@ -50,14 +54,14 @@ export default function SearchPanel({
     }
   }, [selectedTo]);
 
-  const filteredFromLocations = LOCATIONS.filter(
+  const filteredFromLocations = availableLocations.filter(
     (loc) =>
       loc.name.toLowerCase().includes(fromSearchInput.toLowerCase()) ||
       loc.category.toLowerCase().includes(fromSearchInput.toLowerCase()) ||
       loc.address.toLowerCase().includes(fromSearchInput.toLowerCase())
   );
 
-  const filteredLocations = LOCATIONS.filter(
+  const filteredLocations = availableLocations.filter(
     (loc) =>
       loc.name.toLowerCase().includes(toSearchInput.toLowerCase()) ||
       loc.category.toLowerCase().includes(toSearchInput.toLowerCase()) ||

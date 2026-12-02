@@ -1,17 +1,14 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TripHistoryController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
-// Halaman utama & publik
-Route::get('/', fn () => Inertia::render('Home'))->name('home');
-Route::get('/checkout', fn (Request $request) => Inertia::render('Checkout', [
-    'routeId' => $request->query('routeId', ''),
-]))->name('checkout');
+// Halaman utama & checkout (data transit diambil dari database MySQL)
+Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/checkout', [HomeController::class, 'checkout'])->name('checkout');
 
 // Autentikasi Inertia
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');

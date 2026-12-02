@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   CreditCard,
   Compass,
+  Trash2,
 } from "lucide-react";
 import { MOCK_HISTORY, TripHistoryItem } from "@/data/mockData";
 import { useTicket } from "@/context/TicketContext";
@@ -43,7 +44,7 @@ const TRIP_TIMES: Record<string, { dep: string; arr: string; platform: string }>
 
 // Komponen halaman riwayat perjalanan dan arsip boarding pass pengguna
 export default function HistoryView({ onRebookRoute, onViewTicketModal }: HistoryViewProps) {
-  const { history: contextHistory } = useTicket();
+  const { history: contextHistory, deleteTripHistory } = useTicket();
   // Use contextHistory directly — TicketContext already handles per-user scoping and
   // initializes to MOCK_HISTORY when user first logs in (no history yet).
   // We do NOT fall back to MOCK_HISTORY here to avoid cross-account leakage.
@@ -429,6 +430,20 @@ export default function HistoryView({ onRebookRoute, onViewTicketModal }: Histor
                   </div>
 
                   <div className="flex items-center space-x-2 ml-auto">
+                    {/* Hapus Riwayat */}
+                    <button
+                      type="button"
+                      onClick={() => deleteTripHistory(item.id)}
+                      title="Hapus riwayat perjalanan"
+                      className="p-2 rounded-xl border text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-all active:scale-95 cursor-pointer"
+                      style={{
+                        background: "var(--surface)",
+                        borderColor: "var(--border)",
+                      }}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+
                     {/* View Digital Pass */}
                     <button
                       onClick={onViewTicketModal}

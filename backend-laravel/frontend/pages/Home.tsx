@@ -11,7 +11,7 @@ import RouteDetailPanel from "@/components/route/RouteDetailPanel";
 import LiveNavigationPanel from "@/components/journey/LiveNavigationPanel";
 import TicketView from "@/components/ticket/TicketView";
 import HistoryView from "@/components/history/HistoryView";
-import QuickStatsBar from "@/components/home/QuickStatsBar";
+import QuickStatsBar, { TransitStats } from "@/components/home/QuickStatsBar";
 import { SuccessToast } from "@/components/feedback/FeedbackStates";
 import { LOCATIONS, MOCK_ROUTES, LocationItem, RouteOption } from "@/data/mockData";
 import { Bus, Train, MapPin, Sparkles, Navigation, Layers, X, Search, ArrowLeft, Ticket, History, CheckCircle2, QrCode, Play, AlertCircle, ShoppingBag, RotateCcw, List } from "lucide-react";
@@ -22,22 +22,50 @@ import TripCompletedModal from "@/components/journey/TripCompletedModal";
 
 // Komponen utama halaman aplikasi UrbanRide
 export default function Home() {
+  const pageProps = usePage<{
+    locations?: LocationItem[];
+    routes?: RouteOption[];
+    stats?: TransitStats;
+    flash?: { success?: string; error?: string };
+  }>().props;
+
+  const availableLocations =
+    pageProps.locations && pageProps.locations.length > 0
+      ? pageProps.locations
+      : LOCATIONS;
+  const availableRoutes =
+    pageProps.routes && pageProps.routes.length > 0
+      ? pageProps.routes
+      : MOCK_ROUTES;
+
   const { isLoggedIn, login } = useAuth();
-  const { activeTicket, hasActiveTicketForRoute, getActiveTicketForRoute, clearTickets, markTicketUsed, addTripToHistory } = useTicket();
+  const {
+    activeTicket,
+    walletBalance,
+    hasActiveTicketForRoute,
+    getActiveTicketForRoute,
+    clearTickets,
+    cancelTicket,
+    topUpWallet,
+    markTicketUsed,
+    addTripToHistory,
+  } = useTicket();
 
   const [activeTab, setActiveTab] = useState<"map" | "ticket" | "history">("map");
   const [viewMode, setViewMode] = useState<"search" | "results" | "detail" | "journey">("search");
 
-  const [origin, setOrigin] = useState<LocationItem>(LOCATIONS[0]);
-  const [destination, setDestination] = useState<LocationItem>(LOCATIONS[2]);
-  const [selectedRoute, setSelectedRoute] = useState<RouteOption>(MOCK_ROUTES[0]);
+  const [origin, setOrigin] = useState<LocationItem>(availableLocations[0]);
+  const [destination, setDestination] = useState<LocationItem>(
+    availableLocations[2] || availableLocations[0]
+  );
+  const [selectedRoute, setSelectedRoute] = useState<RouteOption>(availableRoutes[0]);
   const [activeStopIndex, setActiveStopIndex] = useState<number>(1);
 
   const [showTicketModal, setShowTicketModal] = useState<boolean>(false);
   const [showCompletedModal, setShowCompletedModal] = useState<boolean>(false);
   const [completedRoute, setCompletedRoute] = useState<RouteOption | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const { flash } = usePage<{ flash?: { success?: string; error?: string } }>().props;
+  const { flash } = pageProps;
 
   useEffect(() => {
     if (flash?.success) {
@@ -61,7 +89,7 @@ export default function Home() {
     const viewRouteId = sessionStorage.getItem("urbanride-view-route");
     if (viewRouteId) {
       sessionStorage.removeItem("urbanride-view-route");
-      const found = MOCK_ROUTES.find((r) => r.id === viewRouteId);
+      const found = availableRoutes.find((r) => r.id === viewRouteId);
       if (found) {
         setSelectedRoute(found);
         setViewMode("detail");
@@ -73,7 +101,7 @@ export default function Home() {
     const startJourneyRouteId = sessionStorage.getItem("urbanride-start-journey");
     if (startJourneyRouteId) {
       sessionStorage.removeItem("urbanride-start-journey");
-      const found = MOCK_ROUTES.find((r) => r.id === startJourneyRouteId);
+      const found = availableRoutes.find((r) => r.id === startJourneyRouteId);
       if (found) {
         setSelectedRoute(found);
         setViewMode("journey");
@@ -94,7 +122,7 @@ export default function Home() {
       const pendingRouteId = sessionStorage.getItem("urbanride-pending-route");
       if (pendingRouteId) {
         sessionStorage.removeItem("urbanride-pending-route");
-        const found = MOCK_ROUTES.find((r) => r.id === pendingRouteId);
+        const found = availableRoutes.find((r) => r.id === pendingRouteId);
         if (found) {
           setSelectedRoute(found);
           setViewMode("detail");
@@ -145,17 +173,33 @@ export default function Home() {
     router.visit(`/checkout?routeId=${route.id}`);
   };
 
-  // Handle Search submit
+  // Handle Search submit via Laravel Inertia query
   const handleSearch = (fromLoc: LocationItem, toLoc: LocationItem, preference: string) => {
-    setIsLoadingSearch(true);
     setOrigin(fromLoc);
     setDestination(toLoc);
 
-    setTimeout(() => {
-      setIsLoadingSearch(false);
-      setViewMode("results");
-      setToastMsg(`Found 3 routes to ${toLoc.name}`);
-    }, 600);
+    const prefKey = preference.toLowerCase().replace(/\s+/g, "_");
+    router.get(
+      "/",
+      { from: fromLoc.id, to: toLoc.id, preference: prefKey },
+      {
+        preserveState: true,
+        preserveScroll: true,
+        only: ["routes", "stats"],
+        onStart: () => setIsLoadingSearch(true),
+        onSuccess: (page) => {
+          const updatedRoutes = (page.props as { routes?: RouteOption[] }).routes;
+          if (updatedRoutes && updatedRoutes.length > 0) {
+            setSelectedRoute(updatedRoutes[0]);
+          }
+          setViewMode("results");
+          setToastMsg(
+            `Found ${updatedRoutes?.length ?? availableRoutes.length} routes to ${toLoc.name}`
+          );
+        },
+        onFinish: () => setIsLoadingSearch(false),
+      }
+    );
   };
 
   // Handle selecting a route card (Free exploration for all users)
@@ -242,7 +286,7 @@ export default function Home() {
 
         {/* Baris kartu ringkasan statistik sistem transit di atas peta */}
         {activeTab === "map" && (
-          <QuickStatsBar />
+          <QuickStatsBar stats={pageProps.stats} />
         )}
 
         {/* Dashboard peta dan panel navigasi */}
@@ -272,6 +316,7 @@ export default function Home() {
               {viewMode === "search" && (
                 <SearchPanel
                   onSearch={handleSearch}
+                  locations={availableLocations}
                   selectedFrom={origin}
                   selectedTo={destination}
                   isLoading={isLoadingSearch}
@@ -281,7 +326,7 @@ export default function Home() {
               {/* Step 2: Route Results List */}
               {viewMode === "results" && (
                 <RouteList
-                  routes={MOCK_ROUTES}
+                  routes={availableRoutes}
                   selectedRouteId={selectedRoute.id}
                   onSelectRoute={handleSelectRoute}
                   destinationName={destination.name}
@@ -318,7 +363,7 @@ export default function Home() {
               <MapView
                 selectedRoute={selectedRoute}
                 activeVehicle={selectedRoute.vehicle}
-                locations={LOCATIONS}
+                locations={availableLocations}
                 originLocation={origin}
                 destinationLocation={destination}
                 activeJourneyMode={viewMode === "journey"}
@@ -579,6 +624,7 @@ export default function Home() {
                     onSearch={(from, to, pref) => {
                       handleSearch(from, to, pref);
                     }}
+                    locations={availableLocations}
                     selectedFrom={origin}
                     selectedTo={destination}
                     isLoading={isLoadingSearch}
@@ -588,7 +634,7 @@ export default function Home() {
                 {/* Step 2: Route Results List */}
                 {viewMode === "results" && (
                   <RouteList
-                    routes={MOCK_ROUTES}
+                    routes={availableRoutes}
                     selectedRouteId={selectedRoute.id}
                     onSelectRoute={handleSelectRoute}
                     destinationName={destination.name}
@@ -810,17 +856,43 @@ export default function Home() {
                     </button>
                   </div>
 
-                  <div className="pt-2 border-t" style={{ borderColor: "var(--border)" }}>
-                    <button
-                      onClick={() => {
-                        clearTickets();
-                        setToastMsg("Semua tiket demo berhasil dihapus & saldo dipulihkan.");
-                      }}
-                      className="w-full py-2 text-[11px] font-semibold text-red-500 hover:text-red-700 dark:hover:text-red-400 transition cursor-pointer text-center flex items-center justify-center space-x-1"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Reset / Hapus Tiket Demo (Ulangi Pembelian)</span>
-                    </button>
+                  <div className="pt-2 border-t space-y-2" style={{ borderColor: "var(--border)" }}>
+                    <div className="flex items-center justify-between text-xs px-1">
+                      <span style={{ color: "var(--foreground-muted)" }}>
+                        Saldo Wallet: <b style={{ color: "var(--foreground)" }}>Rp {walletBalance.toLocaleString("id-ID")}</b>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => topUpWallet(25000)}
+                        className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        + Top Up Rp 25.000
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => cancelTicket(activeTicket.id)}
+                        className="py-2 text-[11px] font-semibold text-red-500 hover:text-red-700 dark:hover:text-red-400 transition cursor-pointer text-center rounded-xl border"
+                        style={{ borderColor: "var(--border)" }}
+                      >
+                        Batalkan Tiket Ini
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearTickets();
+                          setToastMsg("Semua tiket demo berhasil dihapus & saldo dipulihkan.");
+                        }}
+                        className="py-2 text-[11px] font-semibold text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition cursor-pointer text-center flex items-center justify-center space-x-1 rounded-xl border"
+                        style={{ borderColor: "var(--border)" }}
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Reset Semua</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

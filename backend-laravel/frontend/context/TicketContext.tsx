@@ -43,7 +43,9 @@ interface TicketContextType {
     ticket: Omit<PurchasedTicket, "id" | "purchasedAt" | "validUntil" | "status">
   ) => PurchasedTicket;
   markTicketUsed: (ticketId: string) => void;
+  cancelTicket: (ticketId: string) => void;
   addTripToHistory: (trip: TripHistoryItem) => void;
+  deleteTripHistory: (tripId: string) => void;
   clearTickets: () => void;
   topUpWallet: (amount: number) => void;
   hasActiveTicketForRoute: (routeId: string) => boolean;
@@ -57,7 +59,9 @@ const TicketContext = createContext<TicketContextType>({
   walletBalance: 50000,
   buyTicket: () => ({} as PurchasedTicket),
   markTicketUsed: () => {},
+  cancelTicket: () => {},
   addTripToHistory: () => {},
+  deleteTripHistory: () => {},
   clearTickets: () => {},
   topUpWallet: () => {},
   hasActiveTicketForRoute: () => false,
@@ -128,6 +132,10 @@ export function TicketProvider({ children }: { children: ReactNode }) {
     router.patch(`/tickets/${ticketId}/use`, {}, { preserveScroll: true });
   };
 
+  const cancelTicket = (ticketId: string) => {
+    router.delete(`/tickets/${ticketId}`, { preserveScroll: true });
+  };
+
   const addTripToHistory = (trip: TripHistoryItem) => {
     router.post(
       "/trips",
@@ -144,6 +152,10 @@ export function TicketProvider({ children }: { children: ReactNode }) {
       },
       { preserveScroll: true }
     );
+  };
+
+  const deleteTripHistory = (tripId: string) => {
+    router.delete(`/trips/${tripId}`, { preserveScroll: true });
   };
 
   const clearTickets = () => {
@@ -177,7 +189,9 @@ export function TicketProvider({ children }: { children: ReactNode }) {
         walletBalance,
         buyTicket,
         markTicketUsed,
+        cancelTicket,
         addTripToHistory,
+        deleteTripHistory,
         clearTickets,
         topUpWallet,
         hasActiveTicketForRoute,
