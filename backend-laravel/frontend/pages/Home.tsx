@@ -13,7 +13,7 @@ import TicketView from "@/components/ticket/TicketView";
 import HistoryView from "@/components/history/HistoryView";
 import QuickStatsBar, { TransitStats } from "@/components/home/QuickStatsBar";
 import { SuccessToast } from "@/components/feedback/FeedbackStates";
-import { LOCATIONS, MOCK_ROUTES, LocationItem, RouteOption } from "@/data/mockData";
+import { LOCATIONS, MOCK_ROUTES, LocationItem, RouteOption, TripHistoryItem } from "@/data/mockData";
 import { Bus, Train, MapPin, Sparkles, Navigation, Layers, X, Search, ArrowLeft, Ticket, History, CheckCircle2, QrCode, Play, AlertCircle, ShoppingBag, RotateCcw, List } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useTicket } from "@/context/TicketContext";
@@ -40,6 +40,7 @@ export default function Home() {
 
   const { isLoggedIn, login } = useAuth();
   const {
+    tickets,
     activeTicket,
     walletBalance,
     hasActiveTicketForRoute,
@@ -50,6 +51,9 @@ export default function Home() {
     markTicketUsed,
     addTripToHistory,
   } = useTicket();
+
+  const activeTickets = tickets.filter((t) => t.status === "active");
+  const usedTickets = tickets.filter((t) => t.status === "used");
 
   const [activeTab, setActiveTab] = useState<"map" | "ticket" | "history">("map");
   const [viewMode, setViewMode] = useState<"search" | "results" | "detail" | "journey">("search");
@@ -62,6 +66,7 @@ export default function Home() {
   const [activeStopIndex, setActiveStopIndex] = useState<number>(1);
 
   const [showTicketModal, setShowTicketModal] = useState<boolean>(false);
+  const [ticketModalTrip, setTicketModalTrip] = useState<TripHistoryItem | null>(null);
   const [showCompletedModal, setShowCompletedModal] = useState<boolean>(false);
   const [completedRoute, setCompletedRoute] = useState<RouteOption | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -111,11 +116,11 @@ export default function Home() {
       }
     }
 
-    // Check if requested to view ticket tab
+    // Check if requested to view ticket or history tab
     const pendingTab = sessionStorage.getItem("urbanride-active-tab");
-    if (pendingTab === "ticket") {
+    if (pendingTab === "ticket" || pendingTab === "history") {
       sessionStorage.removeItem("urbanride-active-tab");
-      setActiveTab("ticket");
+      setActiveTab(pendingTab);
     }
 
     if (isLoggedIn) {
@@ -156,11 +161,12 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [viewMode, activeStopIndex, selectedRoute.stops.length]);
 
-  const handleViewTicket = () => {
+  const handleViewTicket = (trip?: TripHistoryItem) => {
     if (!isLoggedIn) {
       router.visit("/login");
       return;
     }
+    setTicketModalTrip(trip ?? null);
     setShowTicketModal(true);
   };
 
@@ -170,7 +176,18 @@ export default function Home() {
       setShowAuthModal(true);
       return;
     }
-    router.visit(`/checkout?routeId=${route.id}`);
+    const params = new URLSearchParams({
+      routeId: route.id,
+      from: origin.id,
+      from_name: origin.name,
+      from_lat: String(origin.latitude),
+      from_lng: String(origin.longitude),
+      to: destination.id,
+      to_name: destination.name,
+      to_lat: String(destination.latitude),
+      to_lng: String(destination.longitude),
+    });
+    router.visit(`/checkout?${params.toString()}`);
   };
 
   // Handle Search submit via Laravel Inertia query
@@ -181,7 +198,17 @@ export default function Home() {
     const prefKey = preference.toLowerCase().replace(/\s+/g, "_");
     router.get(
       "/",
-      { from: fromLoc.id, to: toLoc.id, preference: prefKey },
+      {
+        from: fromLoc.id,
+        from_name: fromLoc.name,
+        from_lat: fromLoc.latitude,
+        from_lng: fromLoc.longitude,
+        to: toLoc.id,
+        to_name: toLoc.name,
+        to_lat: toLoc.latitude,
+        to_lng: toLoc.longitude,
+        preference: prefKey,
+      },
       {
         preserveState: true,
         preserveScroll: true,
@@ -235,18 +262,19 @@ export default function Home() {
 
   // Handle End Journey
   const handleEndJourney = () => {
-    // 1. Mark ticket as used if active ticket exists
     const currentTicket = getActiveTicketForRoute(selectedRoute.id) || activeTicket;
-    if (currentTicket) {
-      markTicketUsed(currentTicket.id);
-    }
+    const tripOrigin =
+      selectedRoute.stops[0]?.name?.replace(/\s*\(Start\)\s*/i, "") || origin.name;
+    const tripDestination =
+      selectedRoute.stops[selectedRoute.stops.length - 1]?.name?.replace(/\s*\(Destination\)\s*/i, "") ||
+      destination.name;
 
-    // 2. Add completed trip to user history
+    // Simpan riwayat ke database (controller otomatis menandai tiket aktif menjadi 'used')
     const now = new Date();
     addTripToHistory({
       id: `hist-${Date.now()}`,
-      destination: destination.name,
-      origin: origin.name,
+      destination: tripDestination,
+      origin: tripOrigin,
       routeName: selectedRoute.title,
       date: "Hari ini, " + now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
       durationMinutes: selectedRoute.totalDurationMinutes,
@@ -256,12 +284,12 @@ export default function Home() {
       status: "COMPLETED",
     });
 
-    // 3. Trigger arrival completion modal
+    // Trigger arrival completion modal
     setCompletedRoute(selectedRoute);
     setShowCompletedModal(true);
     setViewMode("search");
     setActiveStopIndex(0);
-    setToastMsg(`Perjalanan selesai! Selamat tiba di ${destination.name}`);
+    setToastMsg(`Perjalanan selesai! Selamat tiba di ${tripDestination}`);
   };
 
   return (
@@ -758,7 +786,9 @@ export default function Home() {
                 {/* Active Status Badge */}
                 <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: "var(--border)" }}>
                   <span className="text-xs font-bold" style={{ color: "var(--foreground)" }}>
-                    Tiket Aktif
+                    {activeTickets.length > 1
+                      ? `Tiket Aktif (1 dari ${activeTickets.length})`
+                      : "Tiket Aktif"}
                   </span>
                   <span className="font-mono text-xs font-bold text-gray-400">
                     {activeTicket.id}
@@ -897,6 +927,42 @@ export default function Home() {
                 </div>
               </div>
             )}
+
+            {/* Daftar Tiket Terpakai (Setelah End Journey) */}
+            {usedTickets.length > 0 && (
+              <div
+                className="w-full max-w-md mt-4 p-4 rounded-2xl border space-y-2.5"
+                style={{ background: "var(--surface)", borderColor: "var(--border)" }}
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--foreground-muted)" }}>
+                  Tiket Sudah Terpakai ({usedTickets.length})
+                </p>
+                <div className="space-y-2">
+                  {usedTickets.slice(0, 3).map((ut) => (
+                    <div
+                      key={ut.id}
+                      className="flex items-center justify-between p-2.5 rounded-xl border text-xs"
+                      style={{ background: "var(--surface-secondary)", borderColor: "var(--border)" }}
+                    >
+                      <div className="min-w-0 pr-2">
+                        <p className="font-bold truncate" style={{ color: "var(--foreground)" }}>
+                          {ut.routeTitle}
+                        </p>
+                        <p className="text-[11px] truncate" style={{ color: "var(--foreground-muted)" }}>
+                          {ut.originName} → {ut.destName}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-200 dark:bg-neutral-700 text-gray-600 dark:text-gray-300">
+                          TERPAKAI
+                        </span>
+                        <p className="font-mono text-[10px] text-gray-400 mt-0.5">{ut.id}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -931,9 +997,16 @@ export default function Home() {
             <div className="max-w-[1080px] w-full mx-auto py-2 sm:py-3 px-2 sm:px-4 flex-1 min-h-0 flex flex-col overflow-hidden">
               <HistoryView
                 onRebookRoute={(destName) => {
+                  const matched = availableLocations.find((l) =>
+                    l.name.toLowerCase().includes(destName.toLowerCase()) ||
+                    destName.toLowerCase().includes(l.name.toLowerCase())
+                  );
+                  if (matched) {
+                    setDestination(matched);
+                  }
                   setActiveTab("map");
                   setViewMode("search");
-                  setToastMsg(`Rebooking trip to ${destName}`);
+                  setToastMsg(`Tujuan diatur ke ${matched?.name || destName}`);
                 }}
                 onViewTicketModal={handleViewTicket}
               />
@@ -947,7 +1020,15 @@ export default function Home() {
       {showTicketModal && (
         <TicketView
           route={activeTicket ? activeTicket.routeData : selectedRoute}
-          onClose={() => setShowTicketModal(false)}
+          ticketCode={ticketModalTrip?.ticketCode || activeTicket?.id}
+          originName={ticketModalTrip?.origin || activeTicket?.originName}
+          destName={ticketModalTrip?.destination || activeTicket?.destName}
+          fare={ticketModalTrip?.fare ?? activeTicket?.fare}
+          durationMinutes={ticketModalTrip?.durationMinutes}
+          onClose={() => {
+            setShowTicketModal(false);
+            setTicketModalTrip(null);
+          }}
         />
       )}
 

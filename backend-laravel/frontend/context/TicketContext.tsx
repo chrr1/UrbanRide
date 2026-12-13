@@ -40,7 +40,8 @@ interface TicketContextType {
   history: TripHistoryItem[];
   walletBalance: number;
   buyTicket: (
-    ticket: Omit<PurchasedTicket, "id" | "purchasedAt" | "validUntil" | "status">
+    ticket: Omit<PurchasedTicket, "id" | "purchasedAt" | "validUntil" | "status">,
+    callbacks?: { onSuccess?: () => void; onError?: (message: string) => void }
   ) => PurchasedTicket;
   markTicketUsed: (ticketId: string) => void;
   cancelTicket: (ticketId: string) => void;
@@ -77,7 +78,8 @@ export function TicketProvider({ children }: { children: ReactNode }) {
   const walletBalance: number = isLoggedIn ? (user?.wallet_balance ?? 50000) : 50000;
 
   const buyTicket = (
-    data: Omit<PurchasedTicket, "id" | "purchasedAt" | "validUntil" | "status">
+    data: Omit<PurchasedTicket, "id" | "purchasedAt" | "validUntil" | "status">,
+    callbacks?: { onSuccess?: () => void; onError?: (message: string) => void }
   ): PurchasedTicket => {
     const randomHex = Math.floor(100000 + Math.random() * 900000).toString();
     const now = new Date();
@@ -116,7 +118,14 @@ export function TicketProvider({ children }: { children: ReactNode }) {
         valid_until: validUntil,
         route_data: JSON.parse(JSON.stringify(data.routeData)),
       },
-      { preserveScroll: true }
+      {
+        preserveScroll: true,
+        onSuccess: () => callbacks?.onSuccess?.(),
+        onError: (errors) => {
+          const firstErr = Object.values(errors)[0];
+          callbacks?.onError?.(firstErr || "Gagal memproses pembelian tiket.");
+        },
+      }
     );
 
     return {

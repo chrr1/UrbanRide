@@ -59,6 +59,7 @@ function CheckoutContent() {
   const [selectedBank, setSelectedBank] = useState<string>("BCA");
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [issuedTicketId, setIssuedTicketId] = useState<string>("");
   const [showBoardingPassModal, setShowBoardingPassModal] = useState<boolean>(false);
 
@@ -161,21 +162,22 @@ function CheckoutContent() {
   const totalAmount = subtotal + serviceFee;
   const isWalletSufficient = walletBalance >= totalAmount;
 
-  // Handle Complete Payment
+  // Handle Complete Payment via Laravel Inertia
   const handlePayNow = () => {
     setIsProcessing(true);
+    setPaymentError(null);
 
-    setTimeout(() => {
-      let methodLabel = "UrbanRide Wallet";
-      if (paymentMethod === "qris") methodLabel = "QRIS Dinamis";
-      if (paymentMethod === "va") methodLabel = `Virtual Account (${selectedBank})`;
-      if (paymentMethod === "transit_card") methodLabel = "Kartu Transit (JakLingko)";
+    let methodLabel = "UrbanRide Wallet";
+    if (paymentMethod === "qris") methodLabel = "QRIS Dinamis";
+    if (paymentMethod === "va") methodLabel = `Virtual Account (${selectedBank})`;
+    if (paymentMethod === "transit_card") methodLabel = "Kartu Multi Trip / E-Money Solo";
 
-      const origin = selectedRoute.legs[0]?.fromName || "Sudirman Hub";
-      const dest =
-        selectedRoute.stops[selectedRoute.stops.length - 1]?.name || "University Station";
+    const origin = selectedRoute.legs[0]?.fromName || "Halte Slamet Riyadi";
+    const dest =
+      selectedRoute.stops[selectedRoute.stops.length - 1]?.name || "Kampus UNS";
 
-      const createdTicket = buyTicket({
+    const createdTicket = buyTicket(
+      {
         routeId: selectedRoute.id,
         routeTitle: selectedRoute.title,
         vehicleName: selectedRoute.vehicle.name,
@@ -193,12 +195,19 @@ function CheckoutContent() {
         passengerName: user?.name || "Penumpang",
         paymentMethod: methodLabel,
         routeData: selectedRoute,
-      });
-
-      setIssuedTicketId(createdTicket.id);
-      setIsProcessing(false);
-      setIsSuccess(true);
-    }, 900);
+      },
+      {
+        onSuccess: () => {
+          setIssuedTicketId(createdTicket.id);
+          setIsProcessing(false);
+          setIsSuccess(true);
+        },
+        onError: (msg) => {
+          setPaymentError(msg);
+          setIsProcessing(false);
+        },
+      }
+    );
   };
 
   return (
@@ -214,7 +223,8 @@ function CheckoutContent() {
         <button
           onClick={() => {
             sessionStorage.setItem("urbanride-view-route", selectedRoute.id);
-            router.visit("/");
+            const search = typeof window !== "undefined" ? window.location.search : "";
+            router.visit(search ? `/${search}` : "/");
           }}
           className="flex items-center space-x-2 text-xs font-bold transition cursor-pointer hover:opacity-80"
           style={{ color: "var(--foreground-muted)" }}
@@ -609,6 +619,12 @@ function CheckoutContent() {
                   </div>
                 </div>
 
+                {paymentError && (
+                  <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 text-xs text-red-600 dark:text-red-400 font-semibold">
+                    {paymentError}
+                  </div>
+                )}
+
                 {/* Primary CTA Button */}
                 <button
                   onClick={handlePayNow}
@@ -760,6 +776,8 @@ function CheckoutContent() {
       {showBoardingPassModal && (
         <TicketView
           route={selectedRoute}
+          ticketCode={issuedTicketId}
+          fare={totalAmount}
           onClose={() => setShowBoardingPassModal(false)}
         />
       )}

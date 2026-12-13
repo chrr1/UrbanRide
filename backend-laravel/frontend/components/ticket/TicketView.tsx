@@ -7,21 +7,36 @@ import { RouteOption } from "@/data/mockData";
 interface TicketViewProps {
   route?: RouteOption | null;
   onClose?: () => void;
+  ticketCode?: string;
+  originName?: string;
+  destName?: string;
+  fare?: number;
+  durationMinutes?: number;
 }
 
 // Komponen modal boarding pass digital dengan kode QR dan efek holografik
-export default function TicketView({ route, onClose }: TicketViewProps) {
+export default function TicketView({
+  route,
+  onClose,
+  ticketCode: propTicketCode,
+  originName: propOriginName,
+  destName: propDestName,
+  fare: propFare,
+  durationMinutes: propDuration,
+}: TicketViewProps) {
   const [isHolographic, setIsHolographic] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
 
-  const ticketRouteName = route?.title || "Bus 12 Express Line";
-  const originName = route?.legs[0]?.fromName || "Sudirman Hub";
+  const ticketRouteName = route?.title || "Batik Solo Trans K1";
+  const originName = propOriginName || route?.legs[0]?.fromName || "Halte Slamet Riyadi";
   const originCode = originName.split(" ").map(w => w[0]).join("").slice(0, 3).toUpperCase();
-  const destName = route?.stops[route.stops.length - 1]?.name || "University Station";
+  const destName = propDestName || route?.stops[route.stops.length - 1]?.name || "Kampus UNS";
   const destCode = destName.split(" ").map(w => w[0]).join("").slice(0, 3).toUpperCase();
-  const fareFormatted = route ? `Rp ${route.fare.toLocaleString("id-ID")}` : "Rp 5.000";
-  const ticketCode = route ? `UBR-${route.id.slice(0, 6).toUpperCase()}` : "UBR-984210";
-  const durationMin = route?.totalDurationMinutes || 42;
+  const fareValue = propFare ?? route?.fare ?? 4500;
+  const fareFormatted = `Rp ${fareValue.toLocaleString("id-ID")}`;
+  const ticketCode = propTicketCode || (route ? `UBR-${route.id.slice(0, 6).toUpperCase()}` : "UBR-SOLO01");
+  const durationMin = propDuration ?? route?.totalDurationMinutes ?? 20;
   const duration = `${durationMin} min`;
   const VehicleIcon = route?.vehicle.type === "train" ? Train : Bus;
 
@@ -219,25 +234,40 @@ export default function TicketView({ route, onClose }: TicketViewProps) {
         {/* Tombol aksi simpan tiket, cetak tiket, dan bagikan tiket */}
         <div className="flex items-center space-x-3 mt-5">
           <button
-            onClick={() => alert("Ticket saved to gallery!")}
-            className="flex-1 py-3.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center space-x-2 transition-all active:scale-95"
+            type="button"
+            onClick={() => {
+              navigator.clipboard?.writeText(
+                `Tiket UrbanRide ${ticketCode} | ${originName} -> ${destName} (${fareFormatted})`
+              );
+              setActionMsg("Info tiket disalin!");
+              setTimeout(() => setActionMsg(null), 2000);
+            }}
+            className="flex-1 py-3.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer"
             style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.15)", color: "white" }}
           >
             <Download className="w-4.5 h-4.5" style={{ color: "var(--accent-cyber-lime)" }} />
-            <span>Save Ticket</span>
+            <span>{actionMsg || "Save Ticket"}</span>
           </button>
 
           <button
-            onClick={() => alert("Print ticket...")}
-            className="py-3 px-4 rounded-2xl font-bold text-xs flex items-center justify-center space-x-2 transition-all active:scale-95"
+            type="button"
+            onClick={() => window.print()}
+            title="Cetak tiket"
+            className="py-3 px-4 rounded-2xl font-bold text-xs flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer"
             style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.15)", color: "white" }}
           >
             <Printer className="w-4 h-4 text-white/60" />
           </button>
 
           <button
-            onClick={() => alert("Share ticket link...")}
-            className="py-3 px-4 rounded-2xl font-bold text-xs flex items-center justify-center space-x-2 transition-all active:scale-95"
+            type="button"
+            onClick={() => {
+              navigator.clipboard?.writeText(`${window.location.origin}/?ticket=${ticketCode}`);
+              setActionMsg("Link disalin!");
+              setTimeout(() => setActionMsg(null), 2000);
+            }}
+            title="Bagikan tiket"
+            className="py-3 px-4 rounded-2xl font-bold text-xs flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer"
             style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.15)", color: "white" }}
           >
             <Share2 className="w-4 h-4 text-white/60" />

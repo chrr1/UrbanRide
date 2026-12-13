@@ -6,8 +6,9 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TripHistoryController;
 use Illuminate\Support\Facades\Route;
 
-// Halaman utama & checkout (data transit diambil dari database MySQL)
+// Halaman utama, pencarian lokasi Solo, & checkout (data transit diambil dari database MySQL + Photon OSM)
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/locations/search', [HomeController::class, 'searchLocations'])->name('locations.search');
 Route::get('/checkout', [HomeController::class, 'checkout'])->name('checkout');
 
 // Autentikasi Inertia
