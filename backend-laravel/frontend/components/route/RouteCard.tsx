@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Bus, Train, Footprints, ChevronRight, AlertTriangle, ArrowRight, Check } from "lucide-react";
+import { Clock, Bus, BusFront, Train, Footprints, ChevronRight, AlertTriangle, ArrowRight, Check } from "lucide-react";
 import { RouteOption } from "@/data/mockData";
 
 interface RouteCardProps {
@@ -36,13 +36,16 @@ export default function RouteCard({
     return {};
   };
 
-  // Menentukan icon moda transportasi (Bus, Kereta, atau Jalan Kaki)
-  const getVehicleIcon = (type: string, className = "w-4 h-4") => {
+  // Menentukan icon moda transportasi (BST Koridor, Feeder BST, KRL/Kereta, atau Jalan Kaki)
+  const getVehicleIcon = (type: string, className = "w-4 h-4", modeOrCode = "") => {
     if (type === "train") {
       return <Train className={`${className} text-sky-500`} />;
     }
     if (type === "walk") {
       return <Footprints className={`${className}`} style={{ color: "var(--foreground-muted)" }} />;
+    }
+    if (/feeder|fd-/i.test(modeOrCode)) {
+      return <BusFront className={`${className} text-amber-500`} />;
     }
     return <Bus className={`${className}`} style={{ color: "var(--accent-cyber-lime)" }} />;
   };
@@ -75,7 +78,7 @@ export default function RouteCard({
         }`}
       style={{
         background: "var(--card-bg)",
-        borderColor: "var(--foreground)",
+        borderColor: isSelected ? "var(--foreground)" : "var(--border)",
       }}
     >
 
@@ -86,7 +89,7 @@ export default function RouteCard({
             className="w-9 h-9 rounded-xl flex items-center justify-center border shadow-xs transition-transform group-hover:scale-105"
             style={{ background: "var(--surface-secondary)", borderColor: "var(--border)" }}
           >
-            {getVehicleIcon(route.vehicle.type, "w-4 h-4")}
+            {getVehicleIcon(route.vehicle.type, "w-4 h-4", `${route.vehicle.code} ${route.vehicle.name}`)}
           </div>
 
           <div className="flex items-center space-x-2">
@@ -185,7 +188,7 @@ export default function RouteCard({
               color: "var(--foreground)",
             }}
           >
-            {getVehicleIcon(route.vehicle.type, "w-3.5 h-3.5")}
+            {getVehicleIcon(route.vehicle.type, "w-3.5 h-3.5", `${route.vehicle.code} ${route.vehicle.name}`)}
             <span>{route.vehicle.name}</span>
           </div>
 

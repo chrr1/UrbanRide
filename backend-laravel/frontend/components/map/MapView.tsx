@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
-import { Bus, Train, Layers, LocateFixed } from "lucide-react";
+import { LocateFixed } from "lucide-react";
 import { RouteOption, VehicleInfo, LocationItem, StopItem } from "@/data/mockData";
 import { MAP_PROVIDERS } from "@/config/mapConfig";
 
-const DEFAULT_CENTER: [number, number] = [-6.1980, 106.8280];
+const DEFAULT_CENTER: [number, number] = [-7.5650, 110.8200];
 const DEFAULT_ZOOM = 13;
 
 interface MapViewProps {
@@ -38,7 +38,6 @@ export default function MapView({
   const hasSavedInitialViewRef = useRef<boolean>(false);
 
   const [isMapMoved, setIsMapMoved] = useState<boolean>(false);
-  const [activeFilter, setActiveFilter] = useState<"all" | "bus" | "train">("all");
 
   // Inisialisasi peta Leaflet dan canvas utama
   useEffect(() => {
@@ -143,8 +142,17 @@ export default function MapView({
       });
     };
 
+    // Gabungkan lokasi DB dengan origin/destination custom (misal hasil pencarian OSM) agar pin selalu tampil
+    const displayLocations: LocationItem[] = [...locations];
+    if (originLocation && !displayLocations.some((l) => l.id === originLocation.id)) {
+      displayLocations.push(originLocation);
+    }
+    if (destinationLocation && !displayLocations.some((l) => l.id === destinationLocation.id)) {
+      displayLocations.push(destinationLocation);
+    }
+
     // Menampilkan semua stasiun/halte kota ke peta
-    locations.forEach((loc) => {
+    displayLocations.forEach((loc) => {
       bounds.push([loc.latitude, loc.longitude]);
 
       const isOrigin = originLocation?.id === loc.id;
@@ -195,13 +203,8 @@ export default function MapView({
       layerGroup.addLayer(marker);
     });
 
-    const matchesFilter =
-      activeFilter === "all" ||
-      !selectedRoute ||
-      selectedRoute.vehicle.type === activeFilter;
-
-    // Menggambar garis jalur rute perjalanan terpilih (sesuai filter moda aktif)
-    if (matchesFilter && selectedRoute && selectedRoute.polylineCoordinates.length > 0) {
+    // Menggambar garis jalur rute perjalanan terpilih
+    if (selectedRoute && selectedRoute.polylineCoordinates.length > 0) {
       const stops = selectedRoute.stops;
 
       // Fungsi menggambar garis latar dan garis utama rute
@@ -281,9 +284,9 @@ export default function MapView({
       });
     }
 
-    // Menampilkan marker posisi armada kendaraan secara realtime (sesuai filter moda aktif)
+    // Menampilkan marker posisi armada kendaraan secara realtime
     const veh = activeVehicle || selectedRoute?.vehicle;
-    if (veh && (activeFilter === "all" || veh.type === activeFilter)) {
+    if (veh) {
       const statusBg = veh.status === "delayed" ? "#f59e0b" : "#10b981";
 
       const vehicleHtml = `
@@ -342,7 +345,7 @@ export default function MapView({
       if (destinationLocation) {
         focusBounds.push([destinationLocation.latitude, destinationLocation.longitude]);
       }
-      if (matchesFilter && selectedRoute && selectedRoute.polylineCoordinates.length > 0) {
+      if (selectedRoute && selectedRoute.polylineCoordinates.length > 0) {
         selectedRoute.polylineCoordinates.forEach((pt) => focusBounds.push(pt));
       }
 
@@ -352,7 +355,7 @@ export default function MapView({
         map.flyTo([destinationLocation.latitude, destinationLocation.longitude], 14, { animate: true, duration: 0.6 });
       }
     }
-  }, [selectedRoute, activeVehicle, locations, originLocation, destinationLocation, activeJourneyMode, activeStopIndex, onSelectStation, activeFilter]);
+  }, [selectedRoute, activeVehicle, locations, originLocation, destinationLocation, activeJourneyMode, activeStopIndex, onSelectStation]);
 
   // Mengembalikan peta ke posisi awal dan tingkat zoom sebelumnya
   const handleRecenter = () => {
@@ -373,50 +376,6 @@ export default function MapView({
 
   return (
     <div className="relative w-full h-full min-h-[500px]">
-
-      {/* Bar filter moda transportasi (Semua, Bus, Kereta) di atas peta */}
-      <div
-        className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex items-center space-x-1.5 p-1.5 backdrop-blur-md rounded-full shadow-lg border select-none"
-        style={{ background: "var(--panel-bg)", borderColor: "var(--border)" }}
-      >
-        <button
-          type="button"
-          onClick={() => setActiveFilter("all")}
-          className={`flex items-center space-x-2 px-4 py-2 rounded-full transition-all text-sm font-semibold`}
-          style={activeFilter === "all"
-            ? { background: "var(--foreground)", color: "var(--background)" }
-            : { color: "var(--foreground-muted)" }
-          }
-        >
-          <Layers className="w-4 h-4" />
-          <span>All</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveFilter("bus")}
-          className="flex items-center space-x-2 px-4 py-2 rounded-full transition-all text-sm font-semibold"
-          style={activeFilter === "bus"
-            ? { background: "var(--accent-cyber-lime)", color: "#000" }
-            : { color: "var(--foreground-muted)" }
-          }
-        >
-          <Bus className="w-4 h-4" />
-          <span>Bus</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveFilter("train")}
-          className="flex items-center space-x-2 px-4 py-2 rounded-full transition-all text-sm font-semibold"
-          style={activeFilter === "train"
-            ? { background: "var(--foreground)", color: "var(--background)" }
-            : { color: "var(--foreground-muted)" }
-          }
-        >
-          <Train className="w-4 h-4" />
-          <span>Metro</span>
-        </button>
-      </div>
-
       {/* Tombol Kembali ke Lokasi Awal (Recenter Map) di atas kontrol zoom */}
       <button
         type="button"

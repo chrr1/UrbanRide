@@ -38,6 +38,43 @@ export default function SearchPanel({
 
   const [preference, setPreference] = useState("Recommended");
   const [departureTime, setDepartureTime] = useState("Now");
+  const [remoteFromResults, setRemoteFromResults] = useState<LocationItem[]>([]);
+  const [remoteToResults, setRemoteToResults] = useState<LocationItem[]>([]);
+
+  // Pencarian lokasi Solo secara live via API gratis (Photon OSM + DB) dengan debounce
+  useEffect(() => {
+    const q = fromSearchInput.trim();
+    if (!showFromDropdown || q.length < 2) {
+      setRemoteFromResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetch(`/locations/search?q=${encodeURIComponent(q)}`, {
+        headers: { Accept: "application/json" },
+      })
+        .then((res) => (res.ok ? res.json() : { data: [] }))
+        .then((json) => setRemoteFromResults(Array.isArray(json.data) ? json.data : []))
+        .catch(() => setRemoteFromResults([]));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [fromSearchInput, showFromDropdown]);
+
+  useEffect(() => {
+    const q = toSearchInput.trim();
+    if (!showToDropdown || q.length < 2) {
+      setRemoteToResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetch(`/locations/search?q=${encodeURIComponent(q)}`, {
+        headers: { Accept: "application/json" },
+      })
+        .then((res) => (res.ok ? res.json() : { data: [] }))
+        .then((json) => setRemoteToResults(Array.isArray(json.data) ? json.data : []))
+        .catch(() => setRemoteToResults([]));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [toSearchInput, showToDropdown]);
 
   // Sync external prop updates
   useEffect(() => {
@@ -54,18 +91,36 @@ export default function SearchPanel({
     }
   }, [selectedTo]);
 
-  const filteredFromLocations = availableLocations.filter(
-    (loc) =>
-      loc.name.toLowerCase().includes(fromSearchInput.toLowerCase()) ||
-      loc.category.toLowerCase().includes(fromSearchInput.toLowerCase()) ||
-      loc.address.toLowerCase().includes(fromSearchInput.toLowerCase())
+  const mergeWithRemote = (localList: LocationItem[], remoteList: LocationItem[]) => {
+    const seen = new Set(localList.map((l) => l.name.toLowerCase()));
+    const combined = [...localList];
+    remoteList.forEach((item) => {
+      if (!seen.has(item.name.toLowerCase())) {
+        combined.push(item);
+        seen.add(item.name.toLowerCase());
+      }
+    });
+    return combined;
+  };
+
+  const filteredFromLocations = mergeWithRemote(
+    availableLocations.filter(
+      (loc) =>
+        loc.name.toLowerCase().includes(fromSearchInput.toLowerCase()) ||
+        loc.category.toLowerCase().includes(fromSearchInput.toLowerCase()) ||
+        loc.address.toLowerCase().includes(fromSearchInput.toLowerCase())
+    ),
+    remoteFromResults
   );
 
-  const filteredLocations = availableLocations.filter(
-    (loc) =>
-      loc.name.toLowerCase().includes(toSearchInput.toLowerCase()) ||
-      loc.category.toLowerCase().includes(toSearchInput.toLowerCase()) ||
-      loc.address.toLowerCase().includes(toSearchInput.toLowerCase())
+  const filteredLocations = mergeWithRemote(
+    availableLocations.filter(
+      (loc) =>
+        loc.name.toLowerCase().includes(toSearchInput.toLowerCase()) ||
+        loc.category.toLowerCase().includes(toSearchInput.toLowerCase()) ||
+        loc.address.toLowerCase().includes(toSearchInput.toLowerCase())
+    ),
+    remoteToResults
   );
 
   // Fungsi menukar posisi stasiun asal dan stasiun tujuan
@@ -92,7 +147,7 @@ export default function SearchPanel({
     // Resolve fromLocation if typed without clicking item
     let actualFrom = fromLocation;
     if (fromSearchInput && (!actualFrom || actualFrom.name.toLowerCase() !== fromSearchInput.toLowerCase())) {
-      const matched = LOCATIONS.find(
+      const matched = availableLocations.find(
         (loc) => loc.name.toLowerCase() === fromSearchInput.toLowerCase()
       );
       if (matched) actualFrom = matched;
@@ -100,7 +155,7 @@ export default function SearchPanel({
 
     let actualTo = toLocation;
     if (toSearchInput && (!actualTo || actualTo.name.toLowerCase() !== toSearchInput.toLowerCase())) {
-      const matched = LOCATIONS.find(
+      const matched = availableLocations.find(
         (loc) => loc.name.toLowerCase() === toSearchInput.toLowerCase()
       );
       if (matched) actualTo = matched;
@@ -152,12 +207,12 @@ export default function SearchPanel({
             >
               From (Titik Awal)
             </label>
-            {fromLocation.id !== LOCATIONS[0].id && (
+            {fromLocation.id !== availableLocations[0].id && (
               <button
                 type="button"
                 onClick={() => {
-                  setFromLocation(LOCATIONS[0]);
-                  setFromSearchInput(LOCATIONS[0].name);
+                  setFromLocation(availableLocations[0]);
+                  setFromSearchInput(availableLocations[0].name);
                   setShowFromDropdown(false);
                 }}
                 className="text-[11px] font-medium transition hover:underline flex items-center space-x-1"
@@ -188,7 +243,7 @@ export default function SearchPanel({
               className="w-full bg-transparent text-sm font-medium outline-hidden"
               style={{ color: "var(--foreground)" }}
             />
-            {fromLocation.id === LOCATIONS[0].id && !showFromDropdown && (
+            {fromLocation.id === availableLocations[0].id && !showFromDropdown && (
               <span
                 className="px-2 py-0.5 rounded text-[11px] font-semibold border shrink-0"
                 style={{
@@ -229,8 +284,8 @@ export default function SearchPanel({
               {/* Reset to Current Location shortcut */}
               <div
                 onClick={() => {
-                  setFromLocation(LOCATIONS[0]);
-                  setFromSearchInput(LOCATIONS[0].name);
+                  setFromLocation(availableLocations[0]);
+                  setFromSearchInput(availableLocations[0].name);
                   setShowFromDropdown(false);
                 }}
                 className="p-2.5 rounded-lg cursor-pointer transition flex items-center justify-between border-b mb-1"
@@ -250,7 +305,7 @@ export default function SearchPanel({
                       Lokasi Saat Ini
                     </p>
                     <p className="text-xs" style={{ color: "var(--foreground-muted)" }}>
-                      {LOCATIONS[0].name}
+                      {availableLocations[0].name}
                     </p>
                   </div>
                 </div>
@@ -263,7 +318,7 @@ export default function SearchPanel({
               </div>
 
               {filteredFromLocations
-                .filter((loc) => loc.id !== LOCATIONS[0].id)
+                .filter((loc) => loc.id !== availableLocations[0].id)
                 .map((loc) => (
                   <div
                     key={loc.id}
@@ -301,7 +356,7 @@ export default function SearchPanel({
                     </span>
                   </div>
                 ))}
-              {filteredFromLocations.filter((loc) => loc.id !== LOCATIONS[0].id).length === 0 && (
+              {filteredFromLocations.filter((loc) => loc.id !== availableLocations[0].id).length === 0 && (
                 <div className="p-3 text-center text-xs" style={{ color: "var(--foreground-muted)" }}>
                   Tidak ada lokasi yang cocok
                 </div>
@@ -433,10 +488,11 @@ export default function SearchPanel({
           </span>
           <div className="flex items-center space-x-2 overflow-x-auto pb-1">
             {[
-              { loc: LOCATIONS[2], label: "Campus", Icon: GraduationCap },
-              { loc: LOCATIONS[4], label: "Mall", Icon: ShoppingBag },
-              { loc: LOCATIONS[5], label: "Tech Park", Icon: Building2 },
-              { loc: LOCATIONS[1], label: "Station", Icon: TrainFront },
+              { loc: availableLocations[2] || availableLocations[0], label: "UNS", Icon: GraduationCap },
+              { loc: availableLocations[3] || availableLocations[0], label: "Pignatelli", Icon: GraduationCap },
+              { loc: availableLocations[4] || availableLocations[0], label: "Paragon", Icon: ShoppingBag },
+              { loc: availableLocations[5] || availableLocations[0], label: "Tirtonadi", Icon: Building2 },
+              { loc: availableLocations[1] || availableLocations[0], label: "Balapan", Icon: TrainFront },
             ].map(({ loc, label, Icon }) => {
               const isSelected = toLocation?.id === loc.id;
               return (

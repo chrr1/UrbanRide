@@ -22,7 +22,7 @@ import { useTicket } from "@/context/TicketContext";
 
 interface HistoryViewProps {
   onRebookRoute?: (routeName: string) => void;
-  onViewTicketModal?: () => void;
+  onViewTicketModal?: (trip?: TripHistoryItem) => void;
 }
 
 // Generate a 3-letter station code for boarding pass style display
@@ -44,10 +44,7 @@ const TRIP_TIMES: Record<string, { dep: string; arr: string; platform: string }>
 
 // Komponen halaman riwayat perjalanan dan arsip boarding pass pengguna
 export default function HistoryView({ onRebookRoute, onViewTicketModal }: HistoryViewProps) {
-  const { history: contextHistory, deleteTripHistory } = useTicket();
-  // Use contextHistory directly — TicketContext already handles per-user scoping and
-  // initializes to MOCK_HISTORY when user first logs in (no history yet).
-  // We do NOT fall back to MOCK_HISTORY here to avoid cross-account leakage.
+  const { history: contextHistory, tickets, deleteTripHistory } = useTicket();
   const allHistory = contextHistory ?? [];
 
   const [activeFilter, setActiveFilter] = useState<"all" | "bus" | "train">("all");
@@ -58,7 +55,7 @@ export default function HistoryView({ onRebookRoute, onViewTicketModal }: Histor
   });
 
   const totalSpent = allHistory.reduce((acc, curr) => acc + curr.fare, 0);
-  const activeCount = allHistory.filter((h) => h.status === "VALID").length;
+  const activeCount = tickets.filter((t) => t.status === "active").length;
   const busCount = allHistory.filter((h) => h.transportType === "bus").length;
   const trainCount = allHistory.filter((h) => h.transportType === "train").length;
 
@@ -138,7 +135,7 @@ export default function HistoryView({ onRebookRoute, onViewTicketModal }: Histor
                 </div>
               </div>
               <button
-                onClick={onViewTicketModal}
+                onClick={() => onViewTicketModal && onViewTicketModal()}
                 className="px-2.5 py-1 rounded-lg text-[11px] font-bold border hover:bg-black/5 dark:hover:bg-white/5 transition"
                 style={{ background: "var(--surface)", borderColor: "var(--border)", color: "var(--foreground)" }}
               >
@@ -205,7 +202,13 @@ export default function HistoryView({ onRebookRoute, onViewTicketModal }: Histor
             const TransportIcon = isBus ? Bus : Train;
             const originCode = getStationCode(item.origin);
             const destCode = getStationCode(item.destination);
-            const timeInfo = TRIP_TIMES[item.id] || { dep: "08:00", arr: "08:30", platform: "Bay 01" };
+            const timeMatch = item.date.match(/(\d{2}[:.]\d{2})/);
+            const depTime = timeMatch ? timeMatch[1].replace(".", ":") : "--:--";
+            const timeInfo = TRIP_TIMES[item.id] || {
+              dep: depTime,
+              arr: `${item.durationMinutes}m`,
+              platform: isBus ? "Halte BST" : "Peron KRL",
+            };
 
             return (
               <div
@@ -446,7 +449,7 @@ export default function HistoryView({ onRebookRoute, onViewTicketModal }: Histor
 
                     {/* View Digital Pass */}
                     <button
-                      onClick={onViewTicketModal}
+                      onClick={() => onViewTicketModal && onViewTicketModal(item)}
                       className="px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold flex items-center space-x-1.5 transition-all hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer"
                       style={{
                         background: "var(--surface)",
