@@ -36,7 +36,12 @@ class TicketController extends Controller
         ]);
 
         if (str_contains(strtolower($validated['payment_method']), 'wallet')) {
-            $user->wallet_balance = max(0, (int) $user->wallet_balance - (int) $validated['fare']);
+            if ((int) $user->wallet_balance < (int) $validated['fare']) {
+                return back()->withErrors([
+                    'payment_method' => 'Saldo UrbanRide Wallet tidak mencukupi.',
+                ]);
+            }
+            $user->wallet_balance = (int) $user->wallet_balance - (int) $validated['fare'];
             $user->save();
         }
 

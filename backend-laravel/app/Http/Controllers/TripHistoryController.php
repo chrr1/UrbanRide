@@ -22,10 +22,17 @@ class TripHistoryController extends Controller
             'status' => ['nullable', 'string'],
         ]);
 
-        $request->user()->tripHistories()->create([
+        $user = $request->user();
+        $user->tripHistories()->create([
             ...$validated,
             'status' => $validated['status'] ?? 'COMPLETED',
         ]);
+
+        // Tandai tiket terkait sebagai terpakai dalam satu request agar tidak terjadi race condition
+        $user->tickets()
+            ->where('ticket_code', $validated['ticket_code'])
+            ->where('status', 'active')
+            ->update(['status' => 'used']);
 
         return back()->with('success', 'Riwayat perjalanan disimpan!');
     }
