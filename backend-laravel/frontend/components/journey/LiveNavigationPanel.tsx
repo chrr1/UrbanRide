@@ -6,6 +6,7 @@ import { RouteOption } from "@/data/mockData";
 
 interface LiveNavigationPanelProps {
   route: RouteOption;
+  activeStopIndex?: number;
   onEndJourney: () => void;
   onViewTicket: () => void;
   onStopIndexChange: (index: number) => void;
@@ -14,13 +15,22 @@ interface LiveNavigationPanelProps {
 // Komponen panel kontrol navigasi dan pelacakan live armada perjalanan
 export default function LiveNavigationPanel({
   route,
+  activeStopIndex: externalStopIndex,
   onEndJourney,
   onViewTicket,
   onStopIndexChange,
 }: LiveNavigationPanelProps) {
-  const [currentStopIndex, setCurrentStopIndex] = useState(1);
+  const [internalStopIndex, setInternalStopIndex] = useState(0);
   const [isSimulating, setIsSimulating] = useState(true);
 
+  // Sinkronkan dengan indeks halte dari pergerakan panah di peta (MapView)
+  useEffect(() => {
+    if (typeof externalStopIndex === "number") {
+      setInternalStopIndex(externalStopIndex);
+    }
+  }, [externalStopIndex]);
+
+  const currentStopIndex = typeof externalStopIndex === "number" ? externalStopIndex : internalStopIndex;
   const stops = route.stops;
   const currentStop = stops[currentStopIndex] || stops[stops.length - 1];
   const nextStop = stops[currentStopIndex + 1] || stops[stops.length - 1];
@@ -28,35 +38,10 @@ export default function LiveNavigationPanel({
   const remainingStops = Math.max(0, stops.length - 1 - currentStopIndex);
   const isCompleted = currentStopIndex >= stops.length - 1;
 
-  // Simulasi interval pergerakan bus ke halte berikutnya secara realtime
-  useEffect(() => {
-    if (!isSimulating || isCompleted) return;
-
-    const timer = setInterval(() => {
-      // NOTE: We MUST NOT call onStopIndexChange inside setCurrentStopIndex's
-      // functional updater — doing so triggers a parent setState during render.
-      // Instead, read current value, compute next, then call both separately.
-      setCurrentStopIndex((prev) => {
-        const next = Math.min(prev + 1, stops.length - 1);
-        // Schedule the parent callback outside the updater via a microtask
-        // so it runs after React finishes this render cycle.
-        Promise.resolve().then(() => {
-          onStopIndexChange(next);
-          if (next >= stops.length - 1) {
-            setIsSimulating(false);
-          }
-        });
-        return next;
-      });
-    }, 6000);
-
-    return () => clearInterval(timer);
-  }, [isSimulating, isCompleted, stops.length, onStopIndexChange]);
-
   const handleNextStepManual = () => {
     if (currentStopIndex < stops.length - 1) {
       const next = currentStopIndex + 1;
-      setCurrentStopIndex(next);
+      setInternalStopIndex(next);
       onStopIndexChange(next);
     }
   };

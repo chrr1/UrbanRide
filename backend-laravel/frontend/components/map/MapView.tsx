@@ -18,6 +18,21 @@ interface MapViewProps {
   activeJourneyMode?: boolean;
   activeStopIndex?: number;
   onSelectStation?: (location: LocationItem) => void;
+  onStopIndexChange?: (stopIndex: number) => void;
+}
+
+// Hitung sudut arah (bearing 0-360 derajat) antara 2 koordinat untuk rotasi panah navigasi
+function calculateBearing(from: [number, number], to: [number, number]): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const toDeg = (rad: number) => (rad * 180) / Math.PI;
+  const lat1 = toRad(from[0]);
+  const lat2 = toRad(to[0]);
+  const dLon = toRad(to[1] - from[1]);
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
 }
 
 export default function MapView({
@@ -29,15 +44,63 @@ export default function MapView({
   activeJourneyMode = false,
   activeStopIndex = 0,
   onSelectStation,
+  onStopIndexChange,
 }: MapViewProps) {
   const mapRef = useRef<L.Map | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const markersRef = useRef<L.LayerGroup | null>(null);
   const polylinesRef = useRef<L.Polyline[]>([]);
+  const navArrowMarkerRef = useRef<L.Marker | null>(null);
+  const traveledLineRef = useRef<L.Polyline | null>(null);
+  const remainingLineRef = useRef<L.Polyline | null>(null);
+  const autoFollowRef = useRef<boolean>(true);
   const initialViewRef = useRef<{ center: L.LatLng; zoom: number } | null>(null);
   const hasSavedInitialViewRef = useRef<boolean>(false);
 
   const [isMapMoved, setIsMapMoved] = useState<boolean>(false);
+  const [activeRoadPath, setActiveRoadPath] = useState<[number, number][]>([]);
+  const onStopIndexChangeRef = useRef(onStopIndexChange);
+  onStopIndexChangeRef.current = onStopIndexChange;
+
+  // Ambil & simpan jalur jalan raya OSRM hanya ketika selectedRoute berubah (tidak ter-reset saat activeStopIndex naik)
+  useEffect(() => {
+    if (!selectedRoute || selectedRoute.polylineCoordinates.length === 0) {
+      setActiveRoadPath([]);
+      return;
+    }
+
+    setActiveRoadPath(selectedRoute.polylineCoordinates);
+    const stops = selectedRoute.stops;
+    if (!stops || stops.length < 2) return;
+
+    let cancelled = false;
+    const coordParam = stops.map((s) => `${s.longitude},${s.latitude}`).join(";");
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordParam}?overview=full&geometries=geojson`;
+
+    fetch(osrmUrl)
+      .then((res) => {
+        if (!res.ok) throw new Error("OSRM request failed");
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        if (data.routes && data.routes[0] && data.routes[0].geometry?.coordinates) {
+          const roadCoords: [number, number][] = data.routes[0].geometry.coordinates.map(
+            (pt: [number, number]) => [pt[1], pt[0]]
+          );
+          if (roadCoords.length > 0) {
+            setActiveRoadPath(roadCoords);
+          }
+        }
+      })
+      .catch(() => {
+        // Tetap gunakan polylineCoordinates jika OSRM tidak terjangkau
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRoute]);
 
   // Inisialisasi peta Leaflet dan canvas utama
   useEffect(() => {
@@ -106,14 +169,20 @@ export default function MapView({
       setIsMapMoved(distance > 25 || zoomChanged);
     };
 
+    const handleDragStart = () => {
+      autoFollowRef.current = false;
+    };
+
     map.on("moveend", handleViewportChange);
     map.on("zoomend", handleViewportChange);
+    map.on("dragstart", handleDragStart);
 
     return () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       map.off("moveend", handleViewportChange);
       map.off("zoomend", handleViewportChange);
+      map.off("dragstart", handleDragStart);
       map.remove();
       mapRef.current = null;
     };
@@ -235,32 +304,9 @@ export default function MapView({
         polylinesRef.current.push(bgLine, mainLine);
       };
 
-      // Menggambar jalur awal garis rute
-      drawRouteLines(selectedRoute.polylineCoordinates);
-
-      // Mengambil API rute jalan raya dari OSRM
-      if (stops && stops.length >= 2) {
-        const coordParam = stops.map((s) => `${s.longitude},${s.latitude}`).join(";");
-        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordParam}?overview=full&geometries=geojson`;
-
-        fetch(osrmUrl)
-          .then((res) => {
-            if (!res.ok) throw new Error("OSRM request failed");
-            return res.json();
-          })
-          .then((data) => {
-            if (data.routes && data.routes[0] && data.routes[0].geometry?.coordinates) {
-              const roadCoords: [number, number][] = data.routes[0].geometry.coordinates.map(
-                (pt: [number, number]) => [pt[1], pt[0]]
-              );
-              if (roadCoords.length > 0) {
-                drawRouteLines(roadCoords);
-              }
-            }
-          })
-          .catch(() => {
-            // Tetap menggunakan garis awal jika API OSRM tidak terjangkau
-          });
+      // Menggambar garis jalur rute dari activeRoadPath (tidak memicu ulang animasi Live Tracking)
+      if (!activeJourneyMode) {
+        drawRouteLines(activeRoadPath.length > 0 ? activeRoadPath : selectedRoute.polylineCoordinates);
       }
 
       // Menampilkan marker halte/stasiun di sepanjang rute
@@ -337,7 +383,7 @@ export default function MapView({
       };
       hasSavedInitialViewRef.current = true;
       setIsMapMoved(false);
-    } else {
+    } else if (!activeJourneyMode) {
       const focusBounds: [number, number][] = [];
       if (originLocation) {
         focusBounds.push([originLocation.latitude, originLocation.longitude]);
@@ -355,12 +401,174 @@ export default function MapView({
         map.flyTo([destinationLocation.latitude, destinationLocation.longitude], 14, { animate: true, duration: 0.6 });
       }
     }
-  }, [selectedRoute, activeVehicle, locations, originLocation, destinationLocation, activeJourneyMode, activeStopIndex, onSelectStation]);
+  }, [selectedRoute, activeVehicle, locations, originLocation, destinationLocation, activeJourneyMode, activeStopIndex, activeRoadPath, onSelectStation]);
 
-  // Mengembalikan peta ke posisi awal dan tingkat zoom sebelumnya
+  // === LIVE TRACKING BERGAYA GOOGLE MAPS (PANAH NAVIGASI MENYUSURI JALUR OSRM) ===
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const cleanupTrackingLayers = () => {
+      if (navArrowMarkerRef.current) {
+        navArrowMarkerRef.current.remove();
+        navArrowMarkerRef.current = null;
+      }
+      if (traveledLineRef.current) {
+        traveledLineRef.current.remove();
+        traveledLineRef.current = null;
+      }
+      if (remainingLineRef.current) {
+        remainingLineRef.current.remove();
+        remainingLineRef.current = null;
+      }
+    };
+
+    if (!activeJourneyMode || activeRoadPath.length < 2) {
+      cleanupTrackingLayers();
+      return;
+    }
+
+    // Aktifkan auto-follow kamera dan zoom nyaman untuk navigasi
+    autoFollowRef.current = true;
+    polylinesRef.current.forEach((pl) => pl.remove());
+    polylinesRef.current = [];
+
+    const createArrowIcon = (bearingDeg: number) =>
+      L.divIcon({
+        className: "custom-leaflet-icon",
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
+        html: `
+          <div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center">
+            <span style="position:absolute;inset:0;border-radius:50%;background:rgba(16,185,129,0.28);animation:ping 1.5s cubic-bezier(0,0,0.2,1) infinite"></span>
+            <div style="width:36px;height:36px;border-radius:50%;background:#ffffff;box-shadow:0 4px 14px rgba(0,0,0,0.35);border:2.5px solid #10b981;display:flex;align-items:center;justify-content:center;transform:rotate(${bearingDeg}deg);transition:transform 0.12s linear">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="#10b981" stroke="#064e3b" stroke-width="1.5" stroke-linejoin="round">
+                <polygon points="12 2 19 21 12 17 5 21 12 2" />
+              </svg>
+            </div>
+          </div>
+        `,
+      });
+
+    const traveledLine = L.polyline([], {
+      color: "#94a3b8",
+      weight: 6,
+      opacity: 0.6,
+      lineCap: "round",
+    }).addTo(map);
+
+    const remainingLine = L.polyline(activeRoadPath, {
+      color: "#10b981",
+      weight: 6,
+      opacity: 0.95,
+      lineCap: "round",
+    }).addTo(map);
+
+    const initialBearing = calculateBearing(activeRoadPath[0], activeRoadPath[1]);
+    const arrowMarker = L.marker(activeRoadPath[0], {
+      icon: createArrowIcon(initialBearing),
+      zIndexOffset: 1500,
+    }).addTo(map);
+
+    traveledLineRef.current = traveledLine;
+    remainingLineRef.current = remainingLine;
+    navArrowMarkerRef.current = arrowMarker;
+
+    map.setView(activeRoadPath[0], Math.max(map.getZoom(), 15), { animate: true });
+
+    // Hitung total panjang jalur agar kecepatan panah konsisten (sekitar 22 detik sampai tujuan)
+    const segLengths: number[] = [];
+    let totalDist = 0;
+    for (let i = 0; i < activeRoadPath.length - 1; i++) {
+      const d = L.latLng(activeRoadPath[i]).distanceTo(L.latLng(activeRoadPath[i + 1]));
+      segLengths.push(d);
+      totalDist += d;
+    }
+
+    const totalDurationMs = Math.max(14000, Math.min(28000, (totalDist / 1000) * 5500));
+    const startTime = performance.now();
+    let lastPanTime = 0;
+    let lastStopNotified = 0;
+    let rafId = 0;
+
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / totalDurationMs);
+      const targetDist = progress * totalDist;
+
+      let accum = 0;
+      let segIdx = 0;
+      while (segIdx < segLengths.length - 1 && accum + segLengths[segIdx] < targetDist) {
+        accum += segLengths[segIdx];
+        segIdx++;
+      }
+
+      const segLen = segLengths[segIdx] || 1;
+      const localT = Math.min(1, Math.max(0, (targetDist - accum) / segLen));
+      const p1 = activeRoadPath[segIdx];
+      const p2 = activeRoadPath[segIdx + 1] || p1;
+
+      const curPos: [number, number] = progress >= 1
+        ? activeRoadPath[activeRoadPath.length - 1]
+        : [
+            p1[0] + (p2[0] - p1[0]) * localT,
+            p1[1] + (p2[1] - p1[1]) * localT,
+          ];
+      const bearing = p1[0] === p2[0] && p1[1] === p2[1]
+        ? initialBearing
+        : calculateBearing(p1, p2);
+
+      arrowMarker.setLatLng(curPos);
+      arrowMarker.setIcon(createArrowIcon(bearing));
+
+      traveledLine.setLatLngs([...activeRoadPath.slice(0, segIdx + 1), curPos]);
+      remainingLine.setLatLngs(progress >= 1 ? [] : [curPos, ...activeRoadPath.slice(segIdx + 1)]);
+
+      // Kamera mengikuti panah dengan interval lembut agar tetap responsif
+      if (autoFollowRef.current && now - lastPanTime > 450) {
+        map.panTo(curPos, { animate: true, duration: 0.4 });
+        lastPanTime = now;
+      }
+
+      // Sinkronisasi indeks halte pada LiveNavigationPanel sesuai progres jalur
+      const stops = selectedRoute?.stops;
+      if (stops && stops.length > 1 && onStopIndexChangeRef.current) {
+        const stopCount = stops.length;
+        const computedStop = progress >= 1
+          ? stopCount - 1
+          : Math.min(stopCount - 1, Math.floor(progress * (stopCount - 1)));
+        if (computedStop > lastStopNotified) {
+          lastStopNotified = computedStop;
+          onStopIndexChangeRef.current(computedStop);
+        }
+      }
+
+      if (progress < 1) {
+        rafId = requestAnimationFrame(step);
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      cleanupTrackingLayers();
+    };
+  }, [activeJourneyMode, activeRoadPath]);
+
+  // Mengembalikan peta ke posisi awal (atau kembali mengikuti panah saat Live Tracking)
   const handleRecenter = () => {
     const map = mapRef.current;
     if (!map) return;
+
+    if (activeJourneyMode && navArrowMarkerRef.current) {
+      autoFollowRef.current = true;
+      map.flyTo(navArrowMarkerRef.current.getLatLng(), Math.max(map.getZoom(), 15), {
+        animate: true,
+        duration: 0.5,
+      });
+      setIsMapMoved(false);
+      return;
+    }
 
     const target = initialViewRef.current ?? {
       center: L.latLng(DEFAULT_CENTER[0], DEFAULT_CENTER[1]),

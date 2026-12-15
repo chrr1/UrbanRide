@@ -157,21 +157,7 @@ export default function Home() {
     if (tab === "map" && viewMode === "results") setViewMode("search");
   };
 
-  // Real-time journey simulation timer across desktop and mobile
-  useEffect(() => {
-    if (viewMode !== "journey" || !selectedRoute) return;
-    const stopsCount = selectedRoute?.stops.length ?? 0;
-    if (activeStopIndex >= stopsCount - 1) return;
-
-    const timer = setInterval(() => {
-      setActiveStopIndex((prev) => {
-        const next = Math.min(prev + 1, stopsCount - 1);
-        return next;
-      });
-    }, 7000);
-
-    return () => clearInterval(timer);
-  }, [viewMode, activeStopIndex, selectedRoute?.stops.length]);
+  // Progres halte saat journey kini disinkronkan langsung oleh pergerakan panah di MapView
 
   const handleViewTicket = (trip?: TripHistoryItem) => {
     if (!isLoggedIn) {
@@ -269,7 +255,7 @@ export default function Home() {
   const handleStartJourney = (route: RouteOption) => {
     setSelectedRoute(route);
     setViewMode("journey");
-    setActiveStopIndex(1);
+    setActiveStopIndex(0);
     setIsSearchModalOpen(false);
     const msg = `Perjalanan dimulai! Memantau ${route.vehicle.name}`;
     setToastMsg(msg);
@@ -401,6 +387,7 @@ export default function Home() {
               {viewMode === "journey" && selectedRoute && (
                 <LiveNavigationPanel
                   route={selectedRoute}
+                  activeStopIndex={activeStopIndex}
                   onEndJourney={handleEndJourney}
                   onViewTicket={handleViewTicket}
                   onStopIndexChange={(idx) => setActiveStopIndex(idx)}
@@ -418,6 +405,7 @@ export default function Home() {
                 destinationLocation={destination}
                 activeJourneyMode={viewMode === "journey"}
                 activeStopIndex={activeStopIndex}
+                onStopIndexChange={(idx) => setActiveStopIndex(idx)}
                 onSelectStation={(loc) => {
                   setDestination(loc);
                   setIsSearchModalOpen(true);
@@ -711,6 +699,7 @@ export default function Home() {
                 {viewMode === "journey" && selectedRoute && (
                   <LiveNavigationPanel
                     route={selectedRoute}
+                    activeStopIndex={activeStopIndex}
                     onEndJourney={() => {
                       handleEndJourney();
                       setIsSearchModalOpen(false);
