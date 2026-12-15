@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { QrCode, CheckCircle, Download, X, Bus, Train, Printer, Share2, ChevronDown } from "lucide-react";
+import { QrCode, CheckCircle, Download, X, Bus, Train, ChevronDown } from "lucide-react";
 import { RouteOption } from "@/data/mockData";
 
 interface TicketViewProps {
@@ -231,46 +231,224 @@ export default function TicketView({
           </p>
         </div>
 
-        {/* Tombol aksi simpan tiket, cetak tiket, dan bagikan tiket */}
-        <div className="flex items-center space-x-3 mt-5">
+        {/* Tombol Download Boarding Pass (PDF langsung tanpa dialog print) */}
+        <div className="mt-5">
           <button
             type="button"
             onClick={() => {
-              navigator.clipboard?.writeText(
-                `Tiket UrbanRide ${ticketCode} | ${originName} -> ${destName} (${fareFormatted})`
-              );
-              setActionMsg("Info tiket disalin!");
-              setTimeout(() => setActionMsg(null), 2000);
+              const dateStr = new Date().toLocaleDateString("id-ID", {
+                day: "2-digit",
+                month: "short",
+              });
+
+              const w = 1120;
+              const h = 500;
+              const canvas = document.createElement("canvas");
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext("2d");
+              if (!ctx) return;
+
+              // Background putih bersih + kartu hitam-putih landscape
+              ctx.fillStyle = "#f4f4f5";
+              ctx.fillRect(0, 0, w, h);
+
+              ctx.fillStyle = "#ffffff";
+              ctx.strokeStyle = "#111111";
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.roundRect(20, 20, w - 40, h - 40, 24);
+              ctx.fill();
+              ctx.stroke();
+
+              const splitX = 780;
+
+              // Header kiri
+              ctx.textAlign = "left";
+              ctx.fillStyle = "#111111";
+              ctx.font = "800 18px sans-serif";
+              ctx.fillText("URBANRIDE TRANSIT  •  DIGITAL BOARDING PASS", 56, 72);
+
+              ctx.textAlign = "right";
+              ctx.fillStyle = "#111111";
+              ctx.font = "bold 16px sans-serif";
+              ctx.fillText("STATUS: VALID", splitX - 36, 72);
+
+              // Garis tipis di bawah header
+              ctx.strokeStyle = "#e5e7eb";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(56, 94);
+              ctx.lineTo(splitX - 36, 94);
+              ctx.stroke();
+
+              // Origin -> Destination
+              ctx.textAlign = "left";
+              ctx.fillStyle = "#111111";
+              ctx.font = "900 76px sans-serif";
+              ctx.fillText(originCode, 56, 205);
+              ctx.fillStyle = "#52525b";
+              ctx.font = "20px sans-serif";
+              ctx.fillText(originName.split("(")[0].trim().slice(0, 26), 56, 240);
+
+              ctx.textAlign = "center";
+              ctx.fillStyle = "#52525b";
+              ctx.font = "bold 16px sans-serif";
+              ctx.fillText(duration.toUpperCase(), (56 + splitX - 36) / 2, 165);
+              ctx.fillStyle = "#111111";
+              ctx.font = "bold 18px sans-serif";
+              ctx.fillText(`───  ${ticketRouteName.slice(0, 26)}  ───`, (56 + splitX - 36) / 2, 198);
+
+              ctx.textAlign = "right";
+              ctx.fillStyle = "#111111";
+              ctx.font = "900 76px sans-serif";
+              ctx.fillText(destCode, splitX - 36, 205);
+              ctx.fillStyle = "#52525b";
+              ctx.font = "20px sans-serif";
+              ctx.fillText(destName.split("(")[0].trim().slice(0, 26), splitX - 36, 240);
+
+              // Info bawah kiri (Date, Fare, Class)
+              ctx.fillStyle = "#f4f4f5";
+              ctx.strokeStyle = "#e4e4e7";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.roundRect(56, 290, splitX - 92, 110, 16);
+              ctx.fill();
+              ctx.stroke();
+
+              const col1 = 150;
+              const col2 = 400;
+              const col3 = 640;
+              ctx.textAlign = "center";
+              ctx.fillStyle = "#71717a";
+              ctx.font = "bold 14px sans-serif";
+              ctx.fillText("DATE", col1, 330);
+              ctx.fillText("FARE", col2, 330);
+              ctx.fillText("CLASS", col3, 330);
+
+              ctx.fillStyle = "#111111";
+              ctx.font = "bold 24px sans-serif";
+              ctx.fillText(dateStr, col1, 368);
+              ctx.fillText(fareFormatted, col2, 368);
+              ctx.fillText("Student", col3, 368);
+
+              ctx.textAlign = "left";
+              ctx.fillStyle = "#71717a";
+              ctx.font = "14px sans-serif";
+              ctx.fillText("Powered by UrbanRide Smart Transit System", 56, 444);
+
+              // Garis sobekan vertikal + takik atas bawah
+              ctx.strokeStyle = "#a1a1aa";
+              ctx.lineWidth = 3;
+              ctx.setLineDash([10, 8]);
+              ctx.beginPath();
+              ctx.moveTo(splitX, 42);
+              ctx.lineTo(splitX, h - 42);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              ctx.fillStyle = "#f4f4f5";
+              ctx.beginPath();
+              ctx.arc(splitX, 20, 16, 0, Math.PI * 2);
+              ctx.arc(splitX, h - 20, 16, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Stub kanan: Ticket Code + QR hitam-putih
+              const stubCenter = splitX + (w - 20 - splitX) / 2;
+              ctx.textAlign = "center";
+              ctx.fillStyle = "#71717a";
+              ctx.font = "bold 14px sans-serif";
+              ctx.fillText("TICKET CODE", stubCenter, 82);
+
+              ctx.fillStyle = "#111111";
+              ctx.font = "bold 30px monospace";
+              ctx.fillText(ticketCode, stubCenter, 120);
+
+              const qrSize = 200;
+              const qrX = stubCenter - qrSize / 2;
+              const qrY = 150;
+              ctx.fillStyle = "#ffffff";
+              ctx.strokeStyle = "#111111";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.roundRect(qrX, qrY, qrSize, qrSize, 16);
+              ctx.fill();
+              ctx.stroke();
+
+              ctx.fillStyle = "#111111";
+              const cell = 16;
+              for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 10; c++) {
+                  const isCorner = (r < 3 && c < 3) || (r < 3 && c > 6) || (r > 6 && c < 3);
+                  const hash = (ticketCode.charCodeAt((r + c) % ticketCode.length) + r * 7 + c * 13) % 3 === 0;
+                  if (isCorner || hash) {
+                    ctx.fillRect(qrX + 22 + c * cell, qrY + 22 + r * cell, cell - 3, cell - 3);
+                  }
+                }
+              }
+
+              ctx.fillStyle = "#52525b";
+              ctx.font = "14px sans-serif";
+              ctx.fillText("Scan at station gate", stubCenter, 390);
+              ctx.fillText("or show to conductor", stubCenter, 412);
+
+              // Convert canvas JPEG -> PDF 1.4 binary & download langsung
+              const dataUrl = canvas.toDataURL("image/jpeg", 0.95);
+              const base64 = dataUrl.split(",")[1];
+              const bin = atob(base64);
+              const imgBytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) imgBytes[i] = bin.charCodeAt(i);
+
+              const enc = new TextEncoder();
+              const parts: (string | Uint8Array)[] = [];
+              const offsets: number[] = [];
+              let len = 0;
+              const push = (chunk: string | Uint8Array) => {
+                parts.push(chunk);
+                len += typeof chunk === "string" ? enc.encode(chunk).length : chunk.length;
+              };
+
+              push("%PDF-1.4\n");
+              offsets.push(len);
+              push("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+              offsets.push(len);
+              push("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+              offsets.push(len);
+              push(`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`);
+              offsets.push(len);
+              push(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
+              push(imgBytes);
+              push("\nendstream\nendobj\n");
+              const contentStream = `q\n${w} 0 0 ${h} 0 0 cm\n/Im0 Do\nQ\n`;
+              offsets.push(len);
+              push(`5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`);
+
+              const xrefPos = len;
+              push(`xref\n0 6\n0000000000 65535 f \n`);
+              offsets.forEach((off) => push(`${String(off).padStart(10, "0")} 00000 n \n`));
+              push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+
+              const blobParts = parts.map((p) =>
+                typeof p === "string" ? enc.encode(p) : p
+              ) as BlobPart[];
+              const pdfBlob = new Blob(blobParts, { type: "application/pdf" });
+              const url = URL.createObjectURL(pdfBlob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `UrbanRide-BoardingPass-${ticketCode}.pdf`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+
+              setActionMsg("Boarding Pass PDF terunduh!");
+              setTimeout(() => setActionMsg(null), 2500);
             }}
-            className="flex-1 py-3.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer"
-            style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.15)", color: "white" }}
+            className="w-full py-3.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer"
+            style={{ background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", color: "white" }}
           >
             <Download className="w-4.5 h-4.5" style={{ color: "var(--accent-cyber-lime)" }} />
-            <span>{actionMsg || "Save Ticket"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => window.print()}
-            title="Cetak tiket"
-            className="py-3 px-4 rounded-2xl font-bold text-xs flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer"
-            style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.15)", color: "white" }}
-          >
-            <Printer className="w-4 h-4 text-white/60" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              navigator.clipboard?.writeText(`${window.location.origin}/?ticket=${ticketCode}`);
-              setActionMsg("Link disalin!");
-              setTimeout(() => setActionMsg(null), 2000);
-            }}
-            title="Bagikan tiket"
-            className="py-3 px-4 rounded-2xl font-bold text-xs flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer"
-            style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.15)", color: "white" }}
-          >
-            <Share2 className="w-4 h-4 text-white/60" />
+            <span>{actionMsg || "Download Boarding Pass (PDF)"}</span>
           </button>
         </div>
 
