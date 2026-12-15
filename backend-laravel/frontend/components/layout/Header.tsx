@@ -6,33 +6,35 @@ import { Link } from "@inertiajs/react";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 
+export interface AppNotification {
+  id: number | string;
+  iconColor?: string;
+  title: string;
+  body: string;
+  time: string;
+  read: boolean;
+}
+
 interface HeaderProps {
   activeTab: "map" | "ticket" | "history";
   onTabChange: (tab: "map" | "ticket" | "history") => void;
+  notifications?: AppNotification[];
+  onMarkAllRead?: () => void;
 }
 
-// Contoh 1 notifikasi demo untuk tampilan
-const DEMO_NOTIFICATIONS = [
-  {
-    id: 1,
-    icon: MapPin,
-    iconColor: "#a3e635",
-    title: "BST Koridor 1 Hampir Tiba",
-    body: "BST-01 menuju Kampus UNS akan tiba dalam ±3 menit di Halte Slamet Riyadi.",
-    time: "Baru saja",
-    read: false,
-  },
-];
-
 // Komponen header navigasi atas aplikasi
-export default function Header({ activeTab, onTabChange }: HeaderProps) {
+export default function Header({
+  activeTab,
+  onTabChange,
+  notifications = [],
+  onMarkAllRead,
+}: HeaderProps) {
   const { theme, toggleTheme } = useTheme();
   const { isLoggedIn, user, logout } = useAuth();
   const isDark = theme === "dark";
 
-  // State dropdown notifikasi
+  // State dropdown notifikasi (dinamis dari aktivitas pengguna)
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState(DEMO_NOTIFICATIONS);
   const notifRef = useRef<HTMLDivElement>(null);
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -172,9 +174,9 @@ export default function Header({ activeTab, onTabChange }: HeaderProps) {
                   style={{ borderColor: "var(--border)" }}
                 >
                   <span className="text-sm font-bold" style={{ color: "var(--foreground)" }}>Notifikasi</span>
-                  {unreadCount > 0 && (
+                  {unreadCount > 0 && onMarkAllRead && (
                     <button
-                      onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))}
+                      onClick={onMarkAllRead}
                       className="flex items-center space-x-1 text-[11px] font-semibold transition hover:opacity-75 cursor-pointer"
                       style={{ color: "var(--foreground-muted)" }}
                     >
@@ -186,28 +188,25 @@ export default function Header({ activeTab, onTabChange }: HeaderProps) {
 
                 {/* Daftar notifikasi */}
                 <div className="max-h-80 overflow-y-auto">
-                  {notifications.map((notif) => {
-                    const Icon = notif.icon;
-                    return (
-                      <button
+                  {notifications.length === 0 ? (
+                    <div className="px-4 py-6 text-center text-xs" style={{ color: "var(--foreground-muted)" }}>
+                      Belum ada notifikasi aktivitas.
+                    </div>
+                  ) : (
+                    notifications.map((notif) => (
+                      <div
                         key={notif.id}
-                        onClick={() => {
-                          setNotifications((prev) =>
-                            prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
-                          );
-                        }}
-                        className="w-full flex items-start space-x-3 px-4 py-3.5 text-left transition-colors hover:opacity-80 cursor-pointer border-b last:border-b-0"
+                        className="w-full flex items-start space-x-3 px-4 py-3.5 text-left transition-colors border-b last:border-b-0"
                         style={{
                           background: notif.read ? "transparent" : "var(--surface-secondary)",
                           borderColor: "var(--border)",
                         }}
                       >
-                        {/* Ikon notifikasi */}
                         <div
                           className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
                           style={{ background: "var(--surface)", border: "1px solid var(--border)" }}
                         >
-                          <Icon className="w-4 h-4" style={{ color: notif.iconColor }} />
+                          <MapPin className="w-4 h-4" style={{ color: notif.iconColor || "#a3e635" }} />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
@@ -225,9 +224,9 @@ export default function Header({ activeTab, onTabChange }: HeaderProps) {
                             {notif.time}
                           </span>
                         </div>
-                      </button>
-                    );
-                  })}
+                      </div>
+                    ))
+                  )}
                 </div>
 
                 {/* Footer panel */}

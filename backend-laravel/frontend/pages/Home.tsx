@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { router, usePage } from "@inertiajs/react";
 import MapView from "@/components/map/MapView";
-import Header from "@/components/layout/Header";
+import Header, { AppNotification } from "@/components/layout/Header";
 import BottomNavigation from "@/components/layout/BottomNavigation";
 import SearchPanel from "@/components/search/SearchPanel";
 import RouteList from "@/components/route/RouteList";
@@ -58,12 +58,24 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<"map" | "ticket" | "history">("map");
   const [viewMode, setViewMode] = useState<"search" | "results" | "detail" | "journey">("search");
 
-  const [origin, setOrigin] = useState<LocationItem>(availableLocations[0]);
-  const [destination, setDestination] = useState<LocationItem>(
-    availableLocations[2] || availableLocations[0]
-  );
-  const [selectedRoute, setSelectedRoute] = useState<RouteOption>(availableRoutes[0]);
+  const [origin, setOrigin] = useState<LocationItem | null>(null);
+  const [destination, setDestination] = useState<LocationItem | null>(null);
+  const [selectedRoute, setSelectedRoute] = useState<RouteOption | null>(null);
   const [activeStopIndex, setActiveStopIndex] = useState<number>(1);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+
+  const pushNotification = (title: string, body: string) => {
+    setNotifications((prev) => [
+      {
+        id: `${Date.now()}-${Math.random()}`,
+        title,
+        body,
+        time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+        read: false,
+      },
+      ...prev.slice(0, 9),
+    ]);
+  };
 
   const [showTicketModal, setShowTicketModal] = useState<boolean>(false);
   const [ticketModalTrip, setTicketModalTrip] = useState<TripHistoryItem | null>(null);
@@ -147,8 +159,8 @@ export default function Home() {
 
   // Real-time journey simulation timer across desktop and mobile
   useEffect(() => {
-    if (viewMode !== "journey") return;
-    const stopsCount = selectedRoute.stops.length;
+    if (viewMode !== "journey" || !selectedRoute) return;
+    const stopsCount = selectedRoute?.stops.length ?? 0;
     if (activeStopIndex >= stopsCount - 1) return;
 
     const timer = setInterval(() => {
@@ -159,7 +171,7 @@ export default function Home() {
     }, 7000);
 
     return () => clearInterval(timer);
-  }, [viewMode, activeStopIndex, selectedRoute.stops.length]);
+  }, [viewMode, activeStopIndex, selectedRoute?.stops.length]);
 
   const handleViewTicket = (trip?: TripHistoryItem) => {
     if (!isLoggedIn) {
@@ -176,16 +188,18 @@ export default function Home() {
       setShowAuthModal(true);
       return;
     }
+    const routeOrigin = origin ?? availableLocations[0];
+    const routeDest = destination ?? availableLocations[2] ?? availableLocations[0];
     const params = new URLSearchParams({
       routeId: route.id,
-      from: origin.id,
-      from_name: origin.name,
-      from_lat: String(origin.latitude),
-      from_lng: String(origin.longitude),
-      to: destination.id,
-      to_name: destination.name,
-      to_lat: String(destination.latitude),
-      to_lng: String(destination.longitude),
+      from: routeOrigin.id,
+      from_name: routeOrigin.name,
+      from_lat: String(routeOrigin.latitude),
+      from_lng: String(routeOrigin.longitude),
+      to: routeDest.id,
+      to_name: routeDest.name,
+      to_lat: String(routeDest.latitude),
+      to_lng: String(routeDest.longitude),
     });
     router.visit(`/checkout?${params.toString()}`);
   };
@@ -220,9 +234,9 @@ export default function Home() {
             setSelectedRoute(updatedRoutes[0]);
           }
           setViewMode("results");
-          setToastMsg(
-            `Found ${updatedRoutes?.length ?? availableRoutes.length} routes to ${toLoc.name}`
-          );
+          const msg = `Ditemukan ${updatedRoutes?.length ?? availableRoutes.length} rute menuju ${toLoc.name}`;
+          setToastMsg(msg);
+          pushNotification("Pencarian Rute Selesai", msg);
         },
         onFinish: () => setIsLoadingSearch(false),
       }
@@ -257,17 +271,21 @@ export default function Home() {
     setViewMode("journey");
     setActiveStopIndex(1);
     setIsSearchModalOpen(false);
-    setToastMsg(`Journey Started! Tracking ${route.vehicle.name}`);
+    const msg = `Perjalanan dimulai! Memantau ${route.vehicle.name}`;
+    setToastMsg(msg);
+    pushNotification("Live Tracking Aktif", msg);
   };
 
   // Handle End Journey
   const handleEndJourney = () => {
+    if (!selectedRoute) return;
     const currentTicket = getActiveTicketForRoute(selectedRoute.id) || activeTicket;
     const tripOrigin =
-      selectedRoute.stops[0]?.name?.replace(/\s*\(Start\)\s*/i, "") || origin.name;
+      selectedRoute.stops[0]?.name?.replace(/\s*\(Start\)\s*/i, "") || origin?.name || "Halte Asal";
     const tripDestination =
       selectedRoute.stops[selectedRoute.stops.length - 1]?.name?.replace(/\s*\(Destination\)\s*/i, "") ||
-      destination.name;
+      destination?.name ||
+      "Tujuan";
 
     // Simpan riwayat ke database (controller otomatis menandai tiket aktif menjadi 'used')
     const now = new Date();
@@ -302,6 +320,10 @@ export default function Home() {
       <Header
         activeTab={activeTab}
         onTabChange={handleTabChange}
+        notifications={notifications}
+        onMarkAllRead={() =>
+          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+        }
       />
 
       {/* Success Feedback Toast */}
@@ -355,15 +377,15 @@ export default function Home() {
               {viewMode === "results" && (
                 <RouteList
                   routes={availableRoutes}
-                  selectedRouteId={selectedRoute.id}
+                  selectedRouteId={selectedRoute?.id}
                   onSelectRoute={handleSelectRoute}
-                  destinationName={destination.name}
+                  destinationName={destination?.name || "Tujuan"}
                   onBackToSearch={() => setViewMode("search")}
                 />
               )}
 
               {/* Step 3: Route Detail Timeline */}
-              {viewMode === "detail" && (
+              {viewMode === "detail" && selectedRoute && (
                 <RouteDetailPanel
                   route={selectedRoute}
                   onBack={() => setViewMode("results")}
@@ -376,7 +398,7 @@ export default function Home() {
               )}
 
               {/* Step 4: Live Navigation & Vehicle Tracking */}
-              {viewMode === "journey" && (
+              {viewMode === "journey" && selectedRoute && (
                 <LiveNavigationPanel
                   route={selectedRoute}
                   onEndJourney={handleEndJourney}
@@ -390,7 +412,7 @@ export default function Home() {
             <div className="relative flex-1 h-full w-full bg-gray-100 z-0">
               <MapView
                 selectedRoute={selectedRoute}
-                activeVehicle={selectedRoute.vehicle}
+                activeVehicle={selectedRoute?.vehicle ?? null}
                 locations={availableLocations}
                 originLocation={origin}
                 destinationLocation={destination}
@@ -422,11 +444,11 @@ export default function Home() {
                             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                           </span>
                           <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                            Live Tracking • #{selectedRoute.vehicle.code}
+                            Live Tracking • #{selectedRoute?.vehicle.code}
                           </span>
                         </div>
                         <span className="text-xs font-black truncate" style={{ color: "var(--foreground)" }}>
-                          {selectedRoute.vehicle.name} (#{selectedRoute.vehicle.code})
+                          {selectedRoute?.vehicle.name} (#{selectedRoute?.vehicle.code})
                         </span>
                       </div>
                     </div>
@@ -452,7 +474,7 @@ export default function Home() {
                           Rute Perjalanan
                         </span>
                         <span className="text-xs font-bold truncate" style={{ color: "var(--foreground)" }}>
-                          {origin.name.split(" ")[0]} ➔ {destination.name.split(" ")[0]}
+                          {origin && destination ? `${origin.name.split(" ")[0]} ➔ ${destination.name.split(" ")[0]}` : "Pilih asal & tujuan..."}
                         </span>
                       </div>
                     </div>
@@ -466,50 +488,52 @@ export default function Home() {
                 )}
               </div>
 
-              {/* Floating Vehicle Tracking Card (Top Right Desktop/Mobile) */}
-              <div className="absolute top-4 right-4 z-10 hidden sm:block">
-                <div
-                  className="p-3.5 rounded-xl w-60 sm:w-64 shadow-lg space-y-2.5 backdrop-blur-md border"
-                  style={{ background: "var(--panel-bg)", borderColor: "var(--border)" }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold flex items-center space-x-1.5" style={{ color: "var(--foreground)" }}>
-                      <Bus className="w-4 h-4" style={{ color: "var(--foreground)" }} />
-                      <span>{selectedRoute.vehicle.name}</span>
-                    </span>
-                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                      On Route
-                    </span>
-                  </div>
-
-                  <div className="text-xs font-medium" style={{ color: "var(--foreground-muted)" }}>
-                    <p className="truncate font-semibold text-xs" style={{ color: "var(--foreground)" }}>
-                      {selectedRoute.vehicle.currentLocationName}
-                    </p>
-                    <p className="text-[11px] mt-0.5">↓ Next: {selectedRoute.vehicle.nextStopName}</p>
-                  </div>
-
+              {/* Floating Vehicle Tracking Card (Hanya tampil setelah rute dipilih) */}
+              {selectedRoute && (
+                <div className="absolute top-4 right-4 z-10 hidden sm:block">
                   <div
-                    className="flex items-center justify-between pt-2.5 border-t text-xs"
-                    style={{ borderColor: "var(--border)" }}
+                    className="p-3.5 rounded-xl w-60 sm:w-64 shadow-lg space-y-2.5 backdrop-blur-md border"
+                    style={{ background: "var(--panel-bg)", borderColor: "var(--border)" }}
                   >
-                    <span className="font-bold" style={{ color: "var(--foreground)" }}>{selectedRoute.vehicle.estimatedArrivalNextStop}</span>
-                    <button
-                      onClick={() => {
-                        setViewMode("journey");
-                        setActiveTab("map");
-                      }}
-                      className="px-3 py-1.5 text-xs font-bold rounded-lg transition-all hover:scale-[1.02] shadow-sm border cursor-pointer"
-                      style={{ background: "var(--foreground)", color: "var(--background)", borderColor: "rgba(255,255,255,0.1)" }}
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold flex items-center space-x-1.5" style={{ color: "var(--foreground)" }}>
+                        <Bus className="w-4 h-4" style={{ color: "var(--foreground)" }} />
+                        <span>{selectedRoute.vehicle.name}</span>
+                      </span>
+                      <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                        On Route
+                      </span>
+                    </div>
+
+                    <div className="text-xs font-medium" style={{ color: "var(--foreground-muted)" }}>
+                      <p className="truncate font-semibold text-xs" style={{ color: "var(--foreground)" }}>
+                        {selectedRoute.vehicle.currentLocationName}
+                      </p>
+                      <p className="text-[11px] mt-0.5">↓ Next: {selectedRoute.vehicle.nextStopName}</p>
+                    </div>
+
+                    <div
+                      className="flex items-center justify-between pt-2.5 border-t text-xs"
+                      style={{ borderColor: "var(--border)" }}
                     >
-                      View Trip
-                    </button>
+                      <span className="font-bold" style={{ color: "var(--foreground)" }}>{selectedRoute.vehicle.estimatedArrivalNextStop}</span>
+                      <button
+                        onClick={() => {
+                          setViewMode("journey");
+                          setActiveTab("map");
+                        }}
+                        className="px-3 py-1.5 text-xs font-bold rounded-lg transition-all hover:scale-[1.02] shadow-sm border cursor-pointer"
+                        style={{ background: "var(--foreground)", color: "var(--background)", borderColor: "rgba(255,255,255,0.1)" }}
+                      >
+                        View Trip
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {/* Mobile Floating Live Journey Card (md:hidden - positioned safely above bottom nav: bottom-20) */}
-              {viewMode === "journey" && (
+              {viewMode === "journey" && selectedRoute && (
                 <div className="md:hidden absolute bottom-20 left-3 right-3 z-30 animate-fadeIn">
                   <div
                     className="p-3.5 rounded-2xl shadow-2xl backdrop-blur-md border space-y-2.5"
@@ -526,7 +550,7 @@ export default function Home() {
                             Berikutnya ({Math.min(activeStopIndex + 1, selectedRoute.stops.length)}/{selectedRoute.stops.length})
                           </p>
                           <p className="text-xs font-black truncate" style={{ color: "var(--foreground)" }}>
-                            {selectedRoute.stops[activeStopIndex]?.name || destination.name}
+                            {selectedRoute.stops[activeStopIndex]?.name || destination?.name || "Tujuan"}
                           </p>
                         </div>
                       </div>
@@ -620,11 +644,11 @@ export default function Home() {
                 <h3 className="font-bold text-xs sm:text-sm tracking-tight truncate" style={{ color: "var(--foreground)" }}>
                   {viewMode === "search" && "Pencarian Rute"}
                   {viewMode === "results" && "Pilihan Rute Perjalanan"}
-                  {viewMode === "detail" && selectedRoute.title}
+                  {viewMode === "detail" && selectedRoute?.title}
                   {viewMode === "journey" && "Live Tracking Perjalanan"}
                 </h3>
                 <p className="text-[10px] truncate" style={{ color: "var(--foreground-muted)" }}>
-                  {viewMode === "search" ? "Pilih stasiun asal & tujuan" : `Menuju ${destination.name}`}
+                  {viewMode === "search" ? "Pilih stasiun asal & tujuan" : `Menuju ${destination?.name || "Tujuan"}`}
                 </p>
               </div>
 
@@ -663,15 +687,15 @@ export default function Home() {
                 {viewMode === "results" && (
                   <RouteList
                     routes={availableRoutes}
-                    selectedRouteId={selectedRoute.id}
+                    selectedRouteId={selectedRoute?.id}
                     onSelectRoute={handleSelectRoute}
-                    destinationName={destination.name}
+                    destinationName={destination?.name || "Tujuan"}
                     onBackToSearch={() => setViewMode("search")}
                   />
                 )}
 
                 {/* Step 3: Route Detail Timeline */}
-                {viewMode === "detail" && (
+                {viewMode === "detail" && selectedRoute && (
                   <RouteDetailPanel
                     route={selectedRoute}
                     onBack={() => setViewMode("results")}
@@ -684,7 +708,7 @@ export default function Home() {
                 )}
 
                 {/* Step 4: Live Navigation & Vehicle Tracking */}
-                {viewMode === "journey" && (
+                {viewMode === "journey" && selectedRoute && (
                   <LiveNavigationPanel
                     route={selectedRoute}
                     onEndJourney={() => {
@@ -1044,7 +1068,7 @@ export default function Home() {
       {/* Trip Completed Celebration & Arrival Modal */}
       <TripCompletedModal
         isOpen={showCompletedModal}
-        route={completedRoute || selectedRoute}
+        route={completedRoute || selectedRoute || availableRoutes[0]}
         onClose={() => setShowCompletedModal(false)}
         onViewHistory={() => {
           setShowCompletedModal(false);

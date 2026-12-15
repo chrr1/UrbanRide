@@ -22,16 +22,16 @@ export default function SearchPanel({
 }: SearchPanelProps) {
   const availableLocations = locations.length > 0 ? locations : LOCATIONS;
 
-  const [fromLocation, setFromLocation] = useState<LocationItem>(
-    selectedFrom || availableLocations[0]
+  const [fromLocation, setFromLocation] = useState<LocationItem | null>(
+    selectedFrom ?? null
   );
   const [fromSearchInput, setFromSearchInput] = useState(
-    selectedFrom?.name || availableLocations[0].name
+    selectedFrom?.name || ""
   );
   const [showFromDropdown, setShowFromDropdown] = useState(false);
 
   const [toLocation, setToLocation] = useState<LocationItem | null>(
-    selectedTo || availableLocations[2] || availableLocations[0]
+    selectedTo ?? null
   );
   const [toSearchInput, setToSearchInput] = useState(toLocation?.name || "");
   const [showToDropdown, setShowToDropdown] = useState(false);
@@ -125,11 +125,9 @@ export default function SearchPanel({
 
   // Fungsi menukar posisi stasiun asal dan stasiun tujuan
   const handleSwap = () => {
-    if (toLocation) {
+    if (fromLocation && toLocation) {
       const prevFrom = fromLocation;
-      const prevFromInput = fromSearchInput;
       const prevTo = toLocation;
-      const prevToInput = toSearchInput;
 
       setFromLocation(prevTo);
       setFromSearchInput(prevTo.name);
@@ -142,7 +140,7 @@ export default function SearchPanel({
   // Fungsi submit untuk memproses dan mencari rute
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!toLocation) return;
+    if (!fromLocation || !toLocation) return;
 
     // Resolve fromLocation if typed without clicking item
     let actualFrom = fromLocation;
@@ -207,7 +205,7 @@ export default function SearchPanel({
             >
               From (Titik Awal)
             </label>
-            {fromLocation.id !== availableLocations[0].id && (
+            {fromLocation && fromLocation.id !== availableLocations[0].id && (
               <button
                 type="button"
                 onClick={() => {
@@ -243,7 +241,7 @@ export default function SearchPanel({
               className="w-full bg-transparent text-sm font-medium outline-hidden"
               style={{ color: "var(--foreground)" }}
             />
-            {fromLocation.id === availableLocations[0].id && !showFromDropdown && (
+            {fromLocation?.id === availableLocations[0].id && !showFromDropdown && (
               <span
                 className="px-2 py-0.5 rounded text-[11px] font-semibold border shrink-0"
                 style={{
@@ -581,7 +579,7 @@ export default function SearchPanel({
         {/* Tombol utama untuk mencari rute perjalanan */}
         <button
           type="submit"
-          disabled={!toLocation || isLoading}
+          disabled={!fromLocation || !toLocation || isLoading}
           className="w-full mt-2 py-2.5 sm:py-3 px-4 text-sm font-bold rounded-full shadow-lg active:scale-[0.99] transition disabled:opacity-50 flex items-center justify-center space-x-2"
           style={{ background: "var(--foreground)", color: "var(--background)" }}
         >
