@@ -40,6 +40,41 @@ export default function SearchPanel({
   const [departureTime, setDepartureTime] = useState("Now");
   const [remoteFromResults, setRemoteFromResults] = useState<LocationItem[]>([]);
   const [remoteToResults, setRemoteToResults] = useState<LocationItem[]>([]);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+
+  const handleUseGpsLocation = () => {
+    setGpsError(null);
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsError("Browser Anda tidak mendukung fitur GPS.");
+      return;
+    }
+
+    setIsLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const gpsLoc: LocationItem = {
+          id: "gps-current",
+          name: "Lokasi Saya Saat Ini",
+          category: "hub",
+          address: `GPS (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
+          latitude: lat,
+          longitude: lng,
+        };
+        setFromLocation(gpsLoc);
+        setFromSearchInput(gpsLoc.name);
+        setShowFromDropdown(false);
+        setIsLocatingGps(false);
+      },
+      () => {
+        setIsLocatingGps(false);
+        setGpsError("Izin lokasi ditolak atau GPS gagal. Silakan pilih titik awal manual.");
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+    );
+  };
 
   // Pencarian lokasi Solo secara live via API gratis (Photon OSM + DB) dengan debounce
   useEffect(() => {
@@ -205,22 +240,22 @@ export default function SearchPanel({
             >
               From (Titik Awal)
             </label>
-            {fromLocation && fromLocation.id !== availableLocations[0].id && (
+            {fromLocation?.id !== "gps-current" && (
               <button
                 type="button"
-                onClick={() => {
-                  setFromLocation(availableLocations[0]);
-                  setFromSearchInput(availableLocations[0].name);
-                  setShowFromDropdown(false);
-                }}
-                className="text-[11px] font-medium transition hover:underline flex items-center space-x-1"
+                onClick={handleUseGpsLocation}
+                disabled={isLocatingGps}
+                className="text-[11px] font-medium transition hover:underline flex items-center space-x-1 cursor-pointer disabled:opacity-50"
                 style={{ color: "var(--foreground-muted)" }}
               >
                 <Navigation className="w-3 h-3" />
-                <span>Gunakan Lokasi Saat Ini</span>
+                <span>{isLocatingGps ? "Mendeteksi GPS..." : "Gunakan Lokasi Saat Ini"}</span>
               </button>
             )}
           </div>
+          {gpsError && (
+            <p className="text-[11px] text-red-500 mb-1.5 font-medium">{gpsError}</p>
+          )}
           <div
             className="flex items-center space-x-2.5 p-2.5 sm:p-3 rounded-xl border transition"
             style={{ background: "var(--surface)", borderColor: "var(--border)" }}
@@ -241,7 +276,7 @@ export default function SearchPanel({
               className="w-full bg-transparent text-sm font-medium outline-hidden"
               style={{ color: "var(--foreground)" }}
             />
-            {fromLocation?.id === availableLocations[0].id && !showFromDropdown && (
+            {fromLocation?.id === "gps-current" && !showFromDropdown && (
               <span
                 className="px-2 py-0.5 rounded text-[11px] font-semibold border shrink-0"
                 style={{
@@ -250,7 +285,7 @@ export default function SearchPanel({
                   borderColor: "var(--border)",
                 }}
               >
-                Current
+                GPS
               </span>
             )}
             {fromSearchInput && (
@@ -279,13 +314,9 @@ export default function SearchPanel({
                 boxShadow: "0 12px 32px rgba(0,0,0,0.18)",
               }}
             >
-              {/* Reset to Current Location shortcut */}
+              {/* Reset to Current Location GPS */}
               <div
-                onClick={() => {
-                  setFromLocation(availableLocations[0]);
-                  setFromSearchInput(availableLocations[0].name);
-                  setShowFromDropdown(false);
-                }}
+                onClick={handleUseGpsLocation}
                 className="p-2.5 rounded-lg cursor-pointer transition flex items-center justify-between border-b mb-1"
                 style={{ color: "var(--foreground)", borderColor: "var(--border)" }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = "var(--surface-secondary)")}
@@ -300,10 +331,10 @@ export default function SearchPanel({
                   </div>
                   <div>
                     <p className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>
-                      Lokasi Saat Ini
+                      {isLocatingGps ? "Mendeteksi GPS..." : "Lokasi Saya Saat Ini"}
                     </p>
                     <p className="text-xs" style={{ color: "var(--foreground-muted)" }}>
-                      {availableLocations[0].name}
+                      Deteksi otomatis koordinat perangkat
                     </p>
                   </div>
                 </div>

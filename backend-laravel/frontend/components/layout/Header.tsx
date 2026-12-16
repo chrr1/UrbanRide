@@ -56,6 +56,9 @@ export default function Header({
   ] as const;
 
   const handleLogout = () => {
+    if (!window.confirm("Apakah Anda yakin ingin keluar dari akun UrbanRide?")) {
+      return;
+    }
     logout();
     if (activeTab === "ticket" || activeTab === "history") {
       onTabChange("map");
